@@ -18,7 +18,14 @@ header{justify-content:space-between;padding:9px 15px;border-bottom:1px solid va
 .logo{font:1000 18px monospace;letter-spacing:.14em;color:var(--sea);gap:8px;margin-right:auto}
 .logo b{color:var(--light)}
 #sound{width:34px;height:34px;background:#163145;border:1px solid #325265;border-radius:8px;display:grid;place-items:center}
-#money{font:900 16px monospace;color:var(--sun);gap:7px}
+#money{font:900 16px monospace;color:var(--sun);gap:7px;white-space:nowrap}
+#returnBuddy{font-size:11px;white-space:nowrap;flex:none;min-height:36px;padding:0 8px;border:1px solid #476775;border-radius:8px;color:var(--light);background:#163145}
+@media(max-width:374px){
+  header{padding-inline:10px;gap:6px}
+  .logo{font-size:14px;letter-spacing:.05em;gap:4px}
+  #money{font-size:12px;gap:4px}
+  #returnBuddy{padding-inline:5px}
+}
 .coin{display:inline-block;width:14px;height:14px;border:2px solid #ffd04b;background:#da8131;box-shadow:inset 2px 2px #fff3ae;transform:rotate(45deg);margin:0 3px}
 #page{overflow:auto;scrollbar-width:none;flex:1;overscroll-behavior:contain}
 nav{border-top:1px solid var(--edge);padding:7px 5px 6px;background:#0e2234;flex:none}
@@ -107,7 +114,7 @@ small,.small{color:var(--quiet);font-size:12px;font-weight:600;line-height:1.65}
 </head>
 <body>
 <main id="shell">
-<header><div class="logo row"><canvas id="logo" width="12" height="12" style="width:26px"></canvas><b>LUMINA</b></div><span class="row" id="money"></span><button id="sound" aria-label="音の切り替え"></button></header>
+<header><div class="logo row"><canvas id="logo" width="12" height="12" style="width:26px"></canvas><b>LUMINA</b></div><span class="row" id="money"></span><button id="returnBuddy" type="button" data-a="buddy">‹ ポコランへ戻る</button><button id="sound" aria-label="音の切り替え"></button></header>
 <section id="page"></section>
 <nav id="nav"></nav>
 <section id="field"><canvas id="world"></canvas>
@@ -570,7 +577,7 @@ function pets(){
  return heading('COMPANIONS','ペットの庭','生き物を連れて帰ると、売却後も仲間として呼べるよ。')+
  '<div class="frame stack"><div class="row">'+face(s.pal,'large')+'<div><h2>'+palName(s.pal)+'</h2><span class="goldText">なつき '+trust()+'</span></div></div>'+
  '<div class="progress"><i style="width:'+Math.min(100,100*trust()/16)+'%"></i></div><small>一緒に収穫を持ち帰ると、なつき +1。<br>3　珍種の方向を発見　/　8　採集範囲 +5<br>16　電池切れから標本をもう1個救出</small></div>'+
- '<div class="frame stack"><h3>ポコランの相棒と旅する</h3><small>ふ化したら同じブラウザで「相棒とルミナへ」を押そう。進化しても、こちらのなつきは引き継ぐよ。</small>'+button('buddy','ポコランを開く　↗')+'</div>'+
+ '<div class="frame stack"><h3>ポコランの相棒と旅する</h3><small>ふ化したら同じブラウザで「相棒とルミナへ」を押そう。進化しても、こちらのなつきは引き継ぐよ。</small>'+button('buddy','ポコランへ戻る')+'</div>'+
  ids.map(i=>'<div class="frame row">'+face(i)+'<div class="grow"><h3>'+palName(i)+'</h3><small>'+(i===-1?'ポコラン Lv.'+friend.lv+'　':'')+'なつき '+(s.trust[i]||0)+'</small></div>'+button('pet:'+i,i===s.pal?'同行中':'連れていく','teal',i===s.pal)+'</div>').join('')
 }
 function book(){
