@@ -494,7 +494,11 @@ const newGrowth = () => ({home:0,adventure:0,homeDay:'',adventureDay:''});
 const mkDef = () => ({ coins: 10, exp: 0, form: 0, str: 1, spd: 1, int: 1, hunger: 80, energy: 80, joy: 70, care: 70, clears: 0, loop: 0, at: -1, vis: [], dex: [0], sleeping: false, t: 0,
   ver: 5, family:0, paint:{}, pantry:{}, found:[], recipes:[], trails:[], table:{}, supplies: {}, owned: [], outfit: [], retry: null, day0: '', lastDay: '', streak: 0, stamps: [], dexp: 0, mis: { d: '', p: {}, done: {}, all: false }, inv: {}, ach: [], kills: 0, noHit: 0, secret: 0, bossWin: 0, ultDay: 0, growth: newGrowth(), pendingEvo: null, saveGeneration: 0 });
 const isRecord = value => !!value && typeof value==='object' && !Array.isArray(value);
-const saveDate = value => typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
+function saveDate(value) {
+  if (typeof value!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
+  const day=new Date(value+'T00:00:00Z');
+  return Number.isFinite(day.getTime()) && day.toISOString().slice(0,10)===value ? value : '';
+}
 const isIndex = (value,limit) => Number.isInteger(value) && value>=0 && value<limit;
 function saveMap(value,test) {
   return isRecord(value) ? Object.fromEntries(Object.entries(value).filter(([key,item])=>
@@ -617,10 +621,18 @@ function commitLocalSave(state, intent='play') {
       return false;
     }
     if (intent==='play') keepMeals(state.table,previous.state?.table);
-    if (intent==='restore' && previous.raw) localStorage.setItem(SAVE_MANUAL,previous.raw);
     const stamp={ver:5,t:Date.now(),saveGeneration:(previous.state?.saveGeneration||0)+1};
     const raw=JSON.stringify({...state,...stamp});
-    localStorage.setItem(KEY,raw);
+    const archive=intent==='restore' && previous.raw;
+    const priorArchive=archive ? localStorage.getItem(SAVE_MANUAL) : null;
+    if (archive) localStorage.setItem(SAVE_MANUAL,archive);
+    try { localStorage.setItem(KEY,raw); } catch (error) {
+      if (archive) {
+        if (priorArchive===null) localStorage.removeItem(SAVE_MANUAL);
+        else localStorage.setItem(SAVE_MANUAL,priorArchive);
+      }
+      throw error;
+    }
     lastLocalSave=raw;
     Object.assign(state,stamp);
     if (intent==='reset') {
