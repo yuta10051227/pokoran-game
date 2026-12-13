@@ -57,7 +57,8 @@ button.act:disabled{opacity:.5}
 .card.cur{border-color:#2f6bff;box-shadow:0 0 0 2px var(--gold)}
 .card.sel{background:var(--gold)}
 .card img{width:100%;image-rendering:pixelated;display:block}
-.card.lock{background:#b8ab8a}.card.lock img{filter:brightness(0) opacity(.5)}
+.card.lock{background:#b8ab8a}.card.lock.sel{background:var(--gold)}
+.dexUnknown{aspect-ratio:1;display:grid;place-items:center;color:#594e3c;font:bold 22px monospace}
 #ddetail{background:var(--lcd);border:4px solid var(--ink);border-radius:3px;padding:9px 11px;font-size:12px;line-height:1.55;color:var(--ink);margin-bottom:8px;min-height:84px;font-weight:700;box-shadow:inset 3px 3px 0 #b5cca6,inset -3px -3px 0 #7f9a70}
 #ddetail b{color:var(--ink);font-size:14px}
 #run{display:none;flex:1;align-items:flex-end;justify-content:space-between;padding-bottom:6px}
@@ -129,7 +130,7 @@ button.act.chosen{background:var(--gold);box-shadow:inset 2px 2px #c08324}
   #care #aLumina{margin-top:3px}
 }
 body:not(.running,.mapping,.dexing,.paneling) #wrap{flex:none}
-.lineage{width:100%;display:grid;grid-template-columns:1.3fr repeat(4,1fr);align-items:center;border:3px solid var(--ink);margin-bottom:5px;background:var(--cream);color:var(--ink);font-size:13px;padding:3px}
+.lineage{width:100%;display:grid;grid-template-columns:1fr 64px;align-items:center;border:3px solid var(--ink);margin-bottom:5px;background:var(--cream);color:var(--ink);font-size:13px;text-align:left;padding:3px 12px}
 .lineage.chosen{background:#ffc74e}
 .lineage img{width:min(11vw,42px);image-rendering:pixelated;margin:auto}
 .wide{width:100%}
@@ -343,31 +344,6 @@ const FORMS = [
 ];
 const QUOTE = { 11: '…燃えろ。', 12: '風は、味方だ。', 13: 'すべて、読めている。', 14: '…いくぞ。', 15: '焼き尽くす。', 16: '遅い。', 17: '凍れ。', 18: '空は、俺のものだ。', 19: 'ゆっくりで、いい。', 20: '闇も、悪くない。' };
 const AB_TXT = { dbl: '2だんジャンプ', glide: 'ジャンプ長おしで ふんわり', armor: '敵に当たってもビットを守る', magnet: 'ビットを 引き寄せる' };
-const COND = [
-  '最初の 姿。',
-  'データタマゴを「温める」と ふ化する（経験値 6）。',
-  'ピクセが「力」一番高い状態で、経験値 30 になると進化。',
-  'ピクセが「速さ」一番高い状態で、経験値 30 になると進化。',
-  'ピクセが「賢さ」一番高い状態で、経験値 30 になると進化。',
-  'ボルコが 経験値 100 で進化。お世話◎ならこの姿も選べる。',
-  'ボルコが 経験値 100 で進化。通常はこの姿。お世話◎なら2つの姿から選べる。',
-  'ヒュイが 経験値 100 で進化。お世話◎ならこの姿も選べる。',
-  'ヒュイが 経験値 100 で進化。通常はこの姿。お世話◎なら2つの姿から選べる。',
-  'ノドルが 経験値 100 で進化。お世話◎ならこの姿も選べる。',
-  'ノドルが 経験値 100 で進化。通常はこの姿。お世話◎なら2つの姿から選べる。',
-  'ブレイザ／ガルドスが 経験値 240＋力 ' + MAIN_ST + ' 以上で進化。',
-  'ウィンガル／シャドウィが 経験値 240＋速さ ' + MAIN_ST + ' 以上で進化。',
-  'クリスタン／ノイザーが 経験値 240＋賢さ ' + MAIN_ST + ' 以上で進化。',
-  '大人のとき 経験値 240＋力・速さ・賢さ が すべて ' + OMEGA_ALL + ' 以上＋お世話◎で進化。バランスよく育てた 秘密の 姿。',
-  'ブレイザに「炎のコア」を 使うと進化。',
-  'ウィンガルに「稲妻の玉」を 使うと進化。',
-  'クリスタンに「氷のかけら」を 使うと進化。',
-  'シャドウィに「風の羽」を 使うと進化。',
-  'ノドルに「日だまりのタネ」を 使うと進化。',
-  'ノイザーに「闇のかけら」を 使うと進化。',
-];
-
-
 /* ====================== ワールド（分かれ道つき） ====================== */
 const TH = {
   plains:  { nm: '原っぱ', ic: '🌱', sky: ['#14305f', '#2d6cc4'], far: '#1d4a8a', gt: '#3dff9a', gb: '#1d3b5c', bk: '#3a6fd8', ac: '#7dffb5', en: '#ff6a6a', b: [1, 1, 1], w: [.30, .25, .25, .20], ek: ['walker'] },
@@ -445,8 +421,9 @@ const setLb = (id, txt, ic) => { const b = $(id), l = b.querySelector('.lb'); if
 
 /* ====================== セーブ ====================== */
 const KEY = 'pokoran2';
+const newGrowth = () => ({home:0,adventure:0,homeDay:'',adventureDay:''});
 const mkDef = () => ({ coins: 10, exp: 0, form: 0, str: 1, spd: 1, int: 1, hunger: 80, energy: 80, joy: 70, care: 70, clears: 0, loop: 0, at: -1, vis: [], dex: [0], sleeping: false, t: 0,
-  ver: 5, family:0, paint:{}, pantry:{}, found:[], recipes:[], trails:[], table:{}, supplies: {}, owned: [], outfit: [], retry: null, day0: '', lastDay: '', streak: 0, stamps: [], dexp: 0, mis: { d: '', p: {}, done: {}, all: false }, inv: {}, ach: [], kills: 0, noHit: 0, secret: 0, bossWin: 0, ultDay: 0 });
+  ver: 5, family:0, paint:{}, pantry:{}, found:[], recipes:[], trails:[], table:{}, supplies: {}, owned: [], outfit: [], retry: null, day0: '', lastDay: '', streak: 0, stamps: [], dexp: 0, mis: { d: '', p: {}, done: {}, all: false }, inv: {}, ach: [], kills: 0, noHit: 0, secret: 0, bossWin: 0, ultDay: 0, growth: newGrowth(), pendingEvo: null });
 let S;
 try { S = Object.assign(mkDef(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { S = mkDef(); }
 function keepMeals(table, other) {
@@ -459,6 +436,9 @@ function syncMeals(){
 }
 function mergeSave(a, b) {
   const r = Object.assign(mkDef(), a), u = (x, y) => [...new Set([...(x || []), ...(y || [])])];
+  // 進化の保留と育て方は、現在の形態を選んだ側の記録にそろえる。
+  r.growth = {...newGrowth(),...a.growth};
+  r.pendingEvo = a.pendingEvo?.from === r.form ? {...a.pendingEvo} : null;
   r.owned = u(a.owned,b.owned);
   // 消費済みの道具を復活させない。残高と所持品は同じ記録から採用。
   const recent=(b.t||0)>(a.t||0)?b:a;
@@ -724,18 +704,13 @@ function petSprite(i=S.form){ return spriteInfo(i).img; }
 function clearArtCache() { versions.clear(); for(const k in tintCache) delete tintCache[k]; }
 function studio() {
   openPanel('相棒の姿　/　'+families[S.family][0],box=>{
-    box.append(el('div','note','姿を選んでも能力と進化の進み具合はそのまま。'));
-    const line=F().line;
-    const path=line==='I'?[1,4,9,13]:line==='V'?[1,3,7,12]:[1,2,5,11];
-    if(S.form) path[F().lv-1]=S.form;
-    box.append(el('div','note','進化の例　　幼年期 → 子供期 → 大人期 → 完全体'));
+    box.append(el('div','note','今の姿を見比べて選べるよ。能力と成長は引き継ぐよ。'));
     families.forEach(([title],fam)=>{
       const b=el('button','lineage'+(S.family===fam?' chosen':''));
       b.append(el('b',null,title+(S.family===fam?' ✓':'')));
-      path.forEach(i=>{
-        const img=el('img'); img.src=spriteInfo(i,fam).url;
-        img.alt=familyName(i,fam); b.append(img);
-      });
+      const img=el('img');
+      img.src=spriteInfo(S.form,fam).url; img.alt=familyName(S.form,fam);
+      b.append(img);
       b.onclick=()=>{S.family=fam;clearArtCache();save();ui();studio();};
       box.append(b);
     });
@@ -807,9 +782,17 @@ function useItem(it) {
 $('aItem').onclick = () => openPanel('🎒 進化アイテム', b => {
   b.appendChild(el('div', 'note', 'ステージで手に入れて、対応する姿のときに「使う」と 特別進化！ 使わなくても OK。ヒントは いつでも見られるよ。'));
   ITEMS.forEach(it => {
-    const own = !!S.inv[it.id], fr = FORMS[it.from], to = FORMS[it.to], row = el('div', 'irow'); row.appendChild(el('div', 'ic2', it.ic));
-    const mid = el('div', 'mid'); mid.appendChild(el('b', null, it.nm + (own ? '' : '  （まだ）'))); mid.appendChild(el('div', 'sm', own ? '使える: ' + fr.n + ' → ' + to.n : 'ゲット: ' + it.hint)); row.appendChild(mid);
-    if (own) { const ok = S.form === it.from, bt = el('button', 'act sm2', ok ? '使う' : fr.n + 'で'); bt.disabled = !ok; bt.onclick = () => useItem(it); row.appendChild(bt); }
+    const own = !!S.inv[it.id], sourceKnown = S.dex.includes(it.from);
+    const source = sourceKnown ? familyName(it.from) : '特定の姿';
+    const target = S.dex.includes(it.to) ? familyName(it.to) : '未知の姿';
+    const row = el('div', 'irow'); row.appendChild(el('div', 'ic2', it.ic));
+    const mid = el('div', 'mid'); mid.appendChild(el('b', null, it.nm + (own ? '' : '  （まだ）')));
+    mid.appendChild(el('div', 'sm', own ? source + ' → ' + target : 'ゲット: ' + it.hint));
+    row.appendChild(mid);
+    if (own) {
+      const ok = S.form === it.from, bt = el('button', 'act sm2', ok ? '使う' : source + 'で');
+      bt.disabled = !ok; bt.onclick = () => useItem(it); row.appendChild(bt);
+    }
     b.appendChild(row);
   });
 });
@@ -1286,6 +1269,7 @@ function serve(id) {
   for(const k of m.need) S.pantry[k]--;
   if(id>=18&&!S.recipes.includes(id%9)) S.recipes.push(id%9);
   day.count++; if(m.wanted) day.done=true;
+  markGrowth('home');
   for(const key of ['hunger','energy','joy']) S[key]=Math.min(100,S[key]+m[key]);
   eating={id,until:t+1.8};
   $('ppBack').click(); save(); beep(530,.2,'triangle',.07,980);
@@ -1455,6 +1439,7 @@ $('aPlay').onclick = () => {
   else {
     if (S.energy < 8) return showMsg('疲れてて 遊べないよ');
     S.joy = clamp(S.joy + 15, 0, 100); S.energy = clamp(S.energy - 5, 0, 100); addExp(1); S.int += 1.5;
+    markGrowth('home'); save();
     beep(600, .1, 'square', .05, 900); showMsg('トレーニング完了。賢さ +1.5');
   }
   ui();
@@ -1470,7 +1455,13 @@ $('rs').onclick = () => {
 
 /* ====================== 進化図鑑 ====================== */
 const DROWS = [['タマゴ・幼年期', [0, 1]], ['子供期', [2, 3, 4]], ['大人期', [5, 6, 7, 8, 9, 10]], ['完全体', [11, 12, 13, 14]], ['特別進化（アイテム）', [15, 16, 17, 18, 19, 20]]];
-const du = i => spriteInfo(i).url;
+const DEX_HINTS = [
+  'タマゴは温めると何かが起こりそう。',
+  'まずはタマゴを温めてみよう。',
+  '遊び方や冒険の積み重ねで、成長の方向が変わるよ。',
+  '食事、遊び、冒険。どんな時間を一緒に過ごしたかが、成長のヒント。',
+  '冒険を重ねて、いろいろな力を伸ばしてみよう。'
+];
 let dexSel = -1;
 function showDetail(i) {
   dexSel = i; const known = S.dex.includes(i), f = FORMS[i], d = $('ddetail'); d.textContent = '';
@@ -1478,7 +1469,7 @@ function showDetail(i) {
   const add = txt => { const p = document.createElement('div'); p.textContent = txt; d.appendChild(p); };
   if (known) { if(i&&S.family!==4) add(families[S.family][0]+'・'+familyName(i)); add(f.d);
     if(i) add('技　'+(f.n==='オメガ'?'炎 → 氷 → 電気':({炎:'炎・直進',氷:'氷・4秒凍結',電:'電気・2体に連鎖'})[f.element]||'オーブで30秒借りる')); if (QUOTE[i]) add('「' + QUOTE[i] + '」'); if (f.ab.length) add('能力：' + f.ab.map(a => AB_TXT[a]).join('・')); }
-  add((known ? '' : 'ヒント：') + COND[i]);
+  if (!known) add(f.sp ? '冒険で見つけた道具に、進化のヒントがあるよ。' : DEX_HINTS[f.lv]);
   buildDex();
 }
 function buildDex() {
@@ -1488,7 +1479,11 @@ function buildDex() {
     const cs = document.createElement('div'); cs.className = 'cards';
     ids.forEach(i => {
       const known = S.dex.includes(i), c = document.createElement('div'); c.className = 'card' + (known ? '' : ' lock') + (S.form === i ? ' cur' : '') + (dexSel === i ? ' sel' : '');
-      const im = document.createElement('img'); im.src = du(i); c.appendChild(im);
+      if (known) {
+        const im = el('img'); im.src = spriteInfo(i).url; im.alt = ''; c.appendChild(im);
+      } else {
+        c.appendChild(el('div', 'dexUnknown', '？'));
+      }
       const n = document.createElement('div'); n.textContent = known ? FORMS[i].n : '？？？'; c.appendChild(n);
       c.onclick = () => showDetail(i); cs.appendChild(c);
     });
@@ -1622,12 +1617,29 @@ function ui() {
 
 /* ====================== 進化 ====================== */
 function mainLine() { const m = Math.max(S.str, S.spd, S.int); return S.str === m ? 'S' : S.spd === m ? 'V' : 'I'; }
+function markGrowth(kind) {
+  if (F().lv!==2) return;
+  const growth=S.growth ?? (S.growth=newGrowth());
+  const key=kind+'Day', today=todayStr();
+  if ((growth[key]||'')>=today) return;
+  growth[key]=today;
+  growth[kind]=(growth[kind]||0)+1;
+}
+function adultGrowth() {
+  const {home=0,adventure=0}=S.growth||{};
+  if (home!==adventure) return home>adventure?'home':'adventure';
+  const seed=Number((S.day0||'').replaceAll('-',''))*31+S.form*7919;
+  return rng(seed)()<.5?'home':'adventure';
+}
 function nextForm() {
-  const f = F(), good = S.care >= 55;
+  const f = F();
   if (f.sp) return -1;
   if (f.lv === 0) return S.exp >= EXPT[0] ? 1 : -1;
   if (f.lv === 1) return S.exp >= EXPT[1] ? { S: 2, V: 3, I: 4 }[mainLine()] : -1;
-  if (f.lv === 2) return S.exp >= EXPT[2] ? { S: good ? 5 : 6, V: good ? 7 : 8, I: good ? 9 : 10 }[f.line] : -1;
+  if (f.lv === 2) {
+    if (S.exp < EXPT[2]) return -1;
+    return {S:5,V:7,I:9}[f.line]+Number(adultGrowth()==='adventure');
+  }
   if (f.lv === 3) {
     if (S.exp < EXPT[3]) return -1;
     if (S.str >= OMEGA_ALL && S.spd >= OMEGA_ALL && S.int >= OMEGA_ALL && S.care >= 65) return 14;
@@ -1637,36 +1649,49 @@ function nextForm() {
   return -1;
 }
 const EVO_T = 3.8;
-let evolutionItem=null;
+function validPendingEvolution(pending) {
+  if (!pending || pending.from!==S.form || !Number.isInteger(pending.to) || !FORMS[pending.to]) return false;
+  if (pending.item) return ITEMS.some(it=>it.id===pending.item&&it.from===pending.from&&it.to===pending.to&&S.inv[it.id]);
+  const source=F(), target=FORMS[pending.to];
+  return !source.sp && !target.sp && target.lv===source.lv+1;
+}
 function beginEvolution(id,item=null) {
-  evolutionItem=item; evoFrom=S.form; evoTo=id; evoT=EVO_T; mode='evolve';
-  $('ppBack').style.display='';
+  S.pendingEvo={from:S.form,to:id,item};
+  save(); cloudSave();
+  evoFrom=S.form; evoTo=id; evoT=EVO_T; mode='evolve';
   document.body.classList.remove('paneling');
+  $('msg').className='';
   beep(300,1.6,'sawtooth',.04,900);
 }
 function checkEvolve() {
-  if (mode !== 'care') return;
+  if (mode!=='care') return;
+  const pending=S.pendingEvo;
+  if (validPendingEvolution(pending)) return beginEvolution(pending.to,pending.item);
+  if (pending) { S.pendingEvo=null; save(); }
   const n=nextForm();
-  if(n<=0) return;
-  if(F().lv!==2 || S.care<55) return beginEvolution(n);
-  openPanel('大人の姿を選ぼう',b=>{
-    $('ppBack').style.display='none';
-    b.append(el('div','note','お世話◎！ 2つの姿から選べるよ。進化すると元の姿には戻れないよ。'));
-    for(const id of [n,n+1]){
-      const row=el('div','irow'), img=el('img'), mid=el('div','mid'), bt=el('button','act sm2','進化');
-      img.src=petSprite(id).toDataURL(); img.style.cssText='width:48px;height:48px;image-rendering:pixelated';
-      mid.append(el('b',null,FORMS[id].n),el('div','sm',FORMS[id].d));
-      bt.onclick=()=>{if(mode==='panel') beginEvolution(id)};
-      row.append(img,mid,bt); b.append(row);
-    }
-  });
+  if(n>0) beginEvolution(n);
+}
+function evolutionName(id) {
+  const name=familyName(id), branch=FORMS[id].n;
+  return FORMS[id].lv>=2&&name!==branch?name+' / '+branch:name;
 }
 function finishEvolve() {
-  if(evolutionItem) S.inv[evolutionItem]=0;
-  evolutionItem=null;
-  const isNew = !S.dex.includes(evoTo); S.form = evoTo; fixDex(); mode = 'care'; if (F().lv >= 4 && !S.ultDay) S.ultDay = dayNum(); checkAch(); save(); cloudSave(); ui();
+  const pending=S.pendingEvo;
+  if (!validPendingEvolution(pending)) { mode='care'; S.pendingEvo=null; return; }
+  const adult=FORMS[evoFrom].lv===2&&!pending.item;
+  const home=S.growth?.home||0, adventure=S.growth?.adventure||0;
+  const memory=adult&&home!==adventure
+    ? (home>adventure?'食事や遊びの思い出が力になったみたい。':'冒険の思い出が力になったみたい。')
+    : '';
+  if (pending.item) S.inv[pending.item]=0;
+  if (FORMS[evoTo].lv===2) S.growth=newGrowth();
+  S.pendingEvo=null;
+  const isNew=!S.dex.includes(evoTo);
+  S.form=evoTo; fixDex(); mode='care';
+  if(F().lv>=4&&!S.ultDay) S.ultDay=dayNum();
+  checkAch(); save(); cloudSave(); ui();
   for (let i = 0; i < 30; i++) parts.push({ x: 128, y: 70, vx: (Math.random() - .5) * 160, vy: (Math.random() - .8) * 120, life: .9, col: ['#5cf2ff', '#fff', '#ff7ac6', '#ffe14d'][i % 4] });
-  showMsg('進化！ ' + familyName(evoFrom) + ' → ' + familyName(evoTo) + (QUOTE[S.form] ? '\n「' + QUOTE[S.form] + '」' : '') + (isNew ? '\nNEW! 図鑑に 見つけた' : ''), 5000); beep(880, .5, 'triangle', .08, 1320);
+  showMsg('進化！ ' + familyName(evoFrom) + ' → ' + evolutionName(evoTo) + (QUOTE[S.form] ? '\n「' + QUOTE[S.form] + '」' : '') + (isNew ? '\nNEW! 図鑑に 見つけた' : '') + (memory?'\n'+memory:''), 5000); beep(880, .5, 'triangle', .08, 1320);
 }
 
 /* ====================== 物理 ====================== */
@@ -2176,12 +2201,13 @@ function clearStage() {
     showMsg('探索完了！　食材 '+RS.harvest.filter(q=>q.got).length+'/3\n'+nd.nm+'から帰還',0,true);
     return;
   }
+  markGrowth('adventure');
   const unlockedHelp=boss && RS.boss && S.loop===0;
   S.retry=null; addExp(10); S.coins += 10; S.joy = Math.min(100, S.joy + 10);
   S.str += th.b[0]; S.spd += th.b[1]; S.int += th.b[2]; S.clears++; S.coins = Math.round(S.coins);
   if (boss) { S.loop++; S.at = -1; S.vis = []; } else { S.at = nd.id; if (!S.vis.includes(nd.id)) S.vis.push(nd.id); }
   mprog('clear'); if (RS.hurt === 0) S.noHit++;
-  const got = awardItems(nd); beep(660, .6, 'triangle', .08, 1320);
+  const got = awardItems(nd); save(); cloudSave(); beep(660, .6, 'triangle', .08, 1320);
   showMsg((boss ? 'ホストタワー クリア！ 新しい 世界へ' : nd.nm + ' クリア！') + '\n◆+10  ' + bonusText(th) + '\n食材 '+RS.harvest.filter(q=>q.got).length+'/3' + (unlockedHelp?'\n次の周から リントが同行！':'') + got.map(i => '\n✨ ' + i.ic + ' ' + i.nm + ' ゲット！').join(''), 0, true);
 }
 
@@ -2363,7 +2389,7 @@ function drawCare(dt) {
     else if (e < 2.4) { const k = (e - 1.2) / 1.2, sc = 5 + k * 2.2; alpha(.12 + k * .35, () => { for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + t * 2; ctx.fillStyle = '#9ff3ff'; ctx.save(); ctx.translate(128, 66); ctx.rotate(a); ctx.fillRect(10, -1, 40 + k * 80, 3); ctx.restore(); } }); drawImg(spriteInfo(evoFrom).mask, 128 - 8 * sc, 66 - 8 * sc, sc); }
     else if (e < 2.75) { drawImg(spriteInfo(evoTo).mask, 88, 22, 5); alpha(1 - (e - 2.4) / .35, () => rect(0, 0, VW, VH, '#fff')); }
     else {
-      const k = Math.min(1, (e - 2.75) / .5); drawImg(petSprite(evoTo), 88, 22, 5); ctx.save(); ctx.textAlign = 'center'; ctx.globalAlpha = k; ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif'; ctx.fillText(familyName(evoTo), 128, 122);
+      const k = Math.min(1, (e - 2.75) / .5); drawImg(petSprite(evoTo), 88, 22, 5); ctx.save(); ctx.textAlign = 'center'; ctx.globalAlpha = k; ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif'; ctx.fillText(evolutionName(evoTo), 128, 122, 230);
       if (QUOTE[evoTo] && e > 3.1) { ctx.globalAlpha = Math.min(1, (e - 3.1) / .4); ctx.fillStyle = '#9ff3ff'; ctx.font = 'bold 10px sans-serif'; ctx.fillText('「' + QUOTE[evoTo] + '」', 128, 138); } ctx.restore();
     }
     ctx.save(); ctx.fillStyle = '#556'; ctx.font = '8px sans-serif'; ctx.fillText('タップでスキップ', 4, 156); ctx.restore(); return;
