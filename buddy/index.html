@@ -399,14 +399,15 @@ function bonusText(th) { const b = th.b, n = ['力', '速さ', '賢さ']; const 
 const ENEMY_ROWS = {
   walker: ['...oooo...', '..orrrro..', '.orrrrrro.', 'orwwrrwwro', 'orwprrwpro', 'orrrrrrrro', '.oooooooo.', '..oo..oo..'],
   spiky:  ['a..a..a..a', '.aoaoaoao.', '.orrrrrro.', 'orwwrrwwro', 'orwprrwpro', 'orrrrrrrro', '.oooooooo.', '..oo..oo..'],
-  flyer:  ['oo......oo', 'orroooorro', 'orrrrrrrro', '.orwrrwro.', '.orprrpro.', '..orrrro..', '...oooo...', '..........'],
-  shell:  ['...oooo...', '..osssso..', '.osasasso.', 'osssssssso', '.orrrrrro.', '.orwrrwro.', '..oooooo..', '..oo..oo..'],
+  flyer:  ['..o....o..','ooraoorroo','orrrwwrrro','.orrwprro.','..orrrro..','...oooo...','..o....o..','..........'],
+  shell:  ['..oooooo..','.osassaso.','osaaaaaaso','osssssssso','oorrrrrroo','.orwwrro..','..oopro...','.oo..oo...'],
   turret: ['...oooo...', '..obbbbo..', '.obbbbbbo.', 'obbwbbwbbo', 'obbpbbpbbo', 'obbbbbbbbo', 'obbbooobbo', 'obbbbbbbbo', 'oooooooooo'],
+  charger: ['..o....o..','.oaooooao.','oarrrrraoo','orwrrrwroo','orprrrproo','.orrarroo.','..oooooo..','.oo....oo.'],
   hopper: ['..oo..oo..', '.owwoowwo.', '.opwoopwo.', 'orrrrrrrro', 'orrrrrrrro', 'orrrrrrrro', '.oooooooo.', 'oo......oo'],
 };
 const EPAL = {
   spiky: { r: '#8a4aff', a: '#e8e8f0' }, flyer: { r: '#ff8ad0' }, shell: { s: '#3ad88a', a: '#1d8a5a', r: '#ffcf7a' },
-  turret: { b: '#ff7a3a' }, hopper: { r: '#7aff6a' },
+  charger: { r:'#ff9c53',a:'#e65046' }, turret: { b: '#ff7a3a' }, hopper: { r: '#7aff6a' },
 };
 function mkSpr(rows, pal) {
   const w = rows[0].length, c = document.createElement('canvas'); c.width = w; c.height = rows.length; const g = c.getContext('2d');
@@ -415,7 +416,8 @@ function mkSpr(rows, pal) {
   return c;
 }
 const ESPR = {}; Object.keys(EPAL).forEach(k => ESPR[k] = mkSpr(ENEMY_ROWS[k], EPAL[k]));
-const EDEF = {   // w,h  コイン / 経験値 / 落とす かけらの種類
+const EDEF = {
+  charger: { w:10,h:8,c:2,x:4,orb:'V',nm:'ダッシュギア' },   // w,h  コイン / 経験値 / 落とす かけらの種類
   walker: { w: 10, h: 8, c: 1, x: 3, orb: 'S', nm: 'ウイルン' }, spiky: { w: 10, h: 8, c: 2, x: 4, orb: 'S', nm: 'トゲッチ' },
   flyer: { w: 10, h: 7, c: 2, x: 4, orb: 'V', nm: 'バットン' }, shell: { w: 10, h: 8, c: 2, x: 5, orb: 'I', nm: 'シェルン' },
   turret: { w: 10, h: 9, c: 3, x: 6, orb: 'I', nm: 'ファイラ', star: .05 }, hopper: { w: 10, h: 8, c: 2, x: 4, orb: 'V', nm: 'ピョンコ' },
@@ -837,6 +839,62 @@ let RS = { hurt: 0, kills: 0, star: false, boss: false, used: 0, lim: 0, tl0: 0 
 const POLE_TOP = 40;
 const poleX = () => (LW - 9) * T + 6;
 const castleX = () => (LW - 5) * T;
+// 面ごとに地形の部品を順に並べる。各部品の長さと配置はシードで変える。
+const ROUTES = {
+  forest: ['terrace','spring','terrace','grove'],
+  cave: ['passage','grove','passage','spring'],
+  ocean: ['shore','shore','spring','shore'],
+  volcano: ['vent','shore','vent','grove'],
+  gate: ['relay','spring','relay','grove'],
+  ruins: ['bridge','terrace','bridge','grove'],
+  boss: ['guard','relay','guard','spring']
+};
+function routeSection(kind, start, width, level, r, solids, gap, reward, spawn) {
+  const edge = GROUND - 1;
+  const rise = (offset, size, row = edge, tile = 2) => {
+    for (let j = 0; j < size; j++) solids.push([row, start + offset + j, tile]);
+  };
+  const pit = offset => { gap[start + offset] = 1; gap[start + offset + 1] = 1; };
+  const enemy = (offset, kinds) => spawn(start + offset, kinds[Math.floor(r() * kinds.length)]);
+  switch (kind) {
+    case 'terrace':
+      rise(1, 3); rise(6, 3);
+      reward(start + 2, 6); reward(start + 7, 6);
+      break;
+    case 'passage':
+      rise(1, width - 2, 3);
+      rise(5, 2);
+      reward(start + 5, 6);
+      break;
+    case 'shore':
+      pit(3);
+      reward(start + 3, 6); reward(start + 4, 6);
+      break;
+    case 'vent':
+      rise(2, 2);
+      rise(6, 2, edge, 6);
+      reward(start + 2, 6); reward(start + 6, 6);
+      break;
+    case 'relay':
+      rise(2,2,edge,6); rise(6,2,edge,6);
+      reward(start + 3,6); reward(start + 6,6);
+      break;
+    case 'bridge':
+      pit(3);
+      reward(start+3,7); reward(start+4,7);
+      break;
+    case 'guard':
+      enemy(4, ['shell','charger']); reward(start + 7, 6);
+      break;
+    case 'spring':
+      enemy(4, ['hopper','charger']); reward(start + 6, 5);
+      break;
+    case 'grove':
+      enemy(4, level>=2?curTh.ek:['walker','hopper']);
+      reward(start + 6, 6);
+      break;
+  }
+}
 function genLevel(node) {
   const th = TH[node.th], form = FORMS[S.form], diff = S.clears + S.loop * 3, boss = node.th === 'boss';
   const r = rng(node.id * 131 + diff * 7919 + 5);
@@ -849,6 +907,18 @@ function genLevel(node) {
   /* 隠しルート：階段ブロックで上へ → 高い足場 → パイプ（ワープ or ボーナス部屋） */
   let sc = 20 + Math.floor(r() * 10), secDone = false, warpC = -1;
   const secKind = r() < .5 ? 'warp' : 'bonus';
+  if (node.th !== 'plains' && node.th !== 'sky') sc += (node.id % 3 - 1) * 5;
+  const themes = ROUTES[node.th];
+  let section = 0;
+  const reward = (col,row) => coinsL.push({x:col*T+8,y:row*T+8,got:false});
+  const spawn = (col,kind) => {
+    const d=EDEF[kind], x=col*T;
+    const e={kind,x,y:GROUND*T-d.h,w:d.w,h:d.h,vx:-22,vy:0,alive:true,st:'walk',
+      cd:1+r()*1.5,onGround:true,bx:x,by:64+r()*10,ph:r()*6,kick:0};
+    if(kind==='flyer'){e.y=e.by;e.vx=-28}
+    if(kind==='turret')e.vx=0;
+    eList.push(e);
+  };
   let c = 10;
   while (c < endC) {
     if (!secDone && c >= sc - 6) {
@@ -856,9 +926,17 @@ function genLevel(node) {
       for (let i = 1; i <= 4; i++) solids.push([GROUND - i, sc + i]);
       for (let i = 5; i <= 10; i++) { solids.push([GROUND - 4, sc + i]); coinsL.push({ x: (sc + i) * T + 8, y: (GROUND - 5) * T + 8, got: false }); }
       for (let i = 1; i <= 4; i++) coinsL.push({ x: (sc + i) * T + 8, y: (GROUND - i - 1) * T + 8, got: false });
-      let kind = secKind, tc = -1; if (kind === 'warp') { tc = Math.min(endC - 6, sc + 14 + 14 + Math.floor(r() * 10)); if (tc < sc + 24) kind = 'bonus'; }
+      let kind = ['forest','cave','sky','ruins'].includes(node.th) ? 'bonus' : secKind, tc = -1; if (kind === 'warp') { tc = Math.min(endC - 6, sc + 14 + 14 + Math.floor(r() * 10)); if (tc < sc + 24) kind = 'bonus'; }
       pipes.push({ c: sc + 8, r: GROUND - 5, kind, tc }); warpC = tc;
       c = sc + 14; continue;
+    }
+    if (themes || (node.th==='plains' && c>=34)) {
+      const route=themes || ['terrace','grove','shore','spring'];
+      const width=10+Math.floor(r()*4);
+      if(c+width>endC)break;
+      routeSection(route[section++%route.length],c,width,lv,r,solids,gap,reward,spawn);
+      c+=width;
+      continue;
     }
     const intro = c < 26, climax = c > endC * .68, sp = r(), pipeTh = ['plains', 'forest', 'ocean', 'gate', 'ruins'].includes(node.th);
     if (!intro && climax && lv >= 2 && c + 17 < endC && sp < .3) {            /* 山場：連続穴（島は3マス） */
@@ -924,7 +1002,7 @@ function genLevel(node) {
   let firstQ = true;
   while (bc < LW - 24) {
     if (!(warpC > 0 && Math.abs(bc - warpC) < 4) && free(bc, 3, 7)) {
-      const wide = r() < .5;
+      const wide = r() < .5 || (firstQ && node.th==='plains');
       const left = bc - (wide ? 2 : 1);
       const right = bc + (wide ? 2 : 1);
       for (let col = left; col <= right; col++) G[5][col] = 2;
@@ -977,6 +1055,16 @@ function genLevel(node) {
     G[GROUND].fill(8,5,8); G[GROUND+1].fill(0,5,8);
     for(let x=10;x<LW-16;x++) if(!G[GROUND][x]) G[GROUND][x]=8;
   }
+  if(node.th==='volcano' && enemies.length<2){
+    for(let col=LW-20;col>7;col--){
+      if(enemies.length>=2)break;
+      if(!nearGap(col) && !G[7][col-1] && !G[7][col] && !G[7][col+1] && !enemies.some(e=>Math.abs(e.x/T-col)<4)){
+        const n=eList.length;
+        spawn(col,'spiky');
+        enemies.push(eList[n]);
+      }
+    }
+  }
   /* ゴール手前の階段（高いほど高得点） */
   for (let i = 0; i < 4; i++) for (let j = 0; j <= i; j++) G[GROUND - 1 - j][LW - 15 + i] = 2;
   if (boss) enemies.push({ kind: 'boss', x: (LW - 28) * T, y: GROUND * T - 16, w: 20, h: 16, vx: -34, vy: 0, alive: true, hp: 3, minX: (LW - 36) * T, maxX: (LW - 19) * T, flash: 0, st: 'walk', kick: 0 });
@@ -985,12 +1073,33 @@ function genLevel(node) {
 }
 /* ボーナス部屋 */
 function genRoom() {
-  LW = 28; G = [...Array(ROWS)].map(() => new Uint8Array(LW)); coinsL = []; enemies = []; items = []; bolts = []; pipes = [];
+  const r=rng(421+curNode.id*4987+S.clears*371+S.loop*113);
+  const style=curNode.id%3;
+  LW = 28+Math.floor(r()*5); G = [...Array(ROWS)].map(() => new Uint8Array(LW)); coinsL = []; enemies = []; items = []; bolts = []; pipes = [];
   for (let x = 0; x < LW; x++) { G[GROUND][x] = 1; G[GROUND + 1][x] = 1; }
-  for (let a = 0; a < 3; a++) for (let i = 0; i < 7; i++) coinsL.push({ x: (3 + a * 7 + i) * T + 8, y: (GROUND - 3 - Math.sin(i / 6 * Math.PI) * 2) * T + 8, got: false });
-  for (let i = 0; i < 6; i++) coinsL.push({ x: (6 + i * 2) * T + 8, y: (GROUND - 1) * T + 8, got: false });
-  G[5][13] = 2; G[5][14] = 5; G[5][15] = 2;
-  pipes.push({ c: 24, r: 7, kind: 'exit', tc: -1 }); G[7][24] = 6; G[7][25] = 6;
+  const reward=(col,row)=>coinsL.push({x:col*T+8,y:row*T+8,got:false});
+  const offset=Math.floor(r()*3);
+  for(let j=4;j<LW-4;j+=2) reward(j,7);
+  if(style===0){
+    // 階段の上の宝箱。
+    const c=8+offset;
+    G[7][c]=2; G[6][c+1]=2; G[5][c+2]=5; G[5][c+3]=2;
+    for(let j=0;j<4;j++) reward(c+j,6-Math.min(j,2));
+  } else if(style===1){
+    // 左右に分かれた小さなビット棚。
+    for(const c of [7+offset,17+offset]){
+      G[7][c-1]=2; G[6][c]=2; G[6][c+1]=2; G[5][c+3]=5;
+      reward(c,5); reward(c+1,5);
+    }
+  } else {
+    // 低い天井をくぐるルートと、その上の棚。
+    const c=9+offset;
+    for(let j=0;j<6;j++){G[5][c+j]=j===4?5:2;reward(c+j,4)}
+    G[7][c-2]=2;G[6][c-1]=2;
+  }
+  const exit=LW-4;
+  pipes.push({ c:exit, r:7, kind:'exit', tc:-1 });
+  G[7][exit]=6; G[7][exit+1]=6;
   flagX = 1e9;
 }
 function solid(c, r) { if (r < 0 || r >= ROWS) return false; if (c < 0 || c >= LW) return true; const v = G[r][c]; return v > 0 && v !== 3; }
@@ -1797,7 +1906,21 @@ function updateRun(dt) {
       }
       continue;
     }
-    if (k === 'walker' || k === 'spiky' || (k === 'shell' && e.st === 'walk')) {
+    if(k==='charger'){
+      const distance=p.x-e.x;
+      if(Math.abs(distance)<95 && !e.wind && !e.dash && !e.wait){
+        e.wind=.48; e.vx=0; e.direction=Math.sign(distance)||1;
+      }
+      if(e.wind>0){
+        e.wind=Math.max(0,e.wind-dt);
+        if(!e.wind){e.dash=.32;e.vx=e.direction*86}
+      } else if(e.dash>0){
+        e.dash=Math.max(0,e.dash-dt);
+        const front=Math.floor((e.x+(e.vx>0?e.w+2:-2))/T);
+        if(e.dash && solid(front,GROUND) && !solid(front,GROUND-1) && G[GROUND][front]!==8) e.x+=e.vx*dt;
+        else{e.dash=0;e.wait=1.2;e.vx=0}
+      } else if(e.wait>0) e.wait=Math.max(0,e.wait-dt);
+    } else if (k === 'walker' || k === 'spiky' || (k === 'shell' && e.st === 'walk')) {
       e.x += e.vx * dt; const ax = e.vx > 0 ? e.x + e.w + 1 : e.x - 1, col = Math.floor(ax / T); if (solid(col, GROUND - 1) || !solid(col, GROUND) || G[GROUND][col]===8) e.vx = -e.vx;
     } else if (k === 'flyer') {
       e.x += e.vx * dt; if (e.x < e.bx - 70) e.vx = Math.abs(e.vx); if (e.x > e.bx + 70) e.vx = -Math.abs(e.vx); e.y = e.by + Math.sin(t * 3 + e.ph) * 14;
@@ -1917,6 +2040,7 @@ function drawEnemy(e, camX) {
   if (k === 'shell' && e.st !== 'walk') { ctx.drawImage(spr, 0, 0, 10, 4, 0, 0, 10, 4); ctx.fillStyle = OUT; ctx.fillRect(0, 4, 10, 2); }
   else ctx.drawImage(spr, 0, 0, spr.width * sc, spr.height * sc);
   ctx.restore();
+  if(k==='charger' && e.wind>0) rect(x+3,e.y-4,4,2,Math.floor(e.wind*18)%2?'#fff':'#ff9c53');
   if (e.frozen>0) {
     alpha(.55,()=>rect(x-2,e.y-2,e.w+4,e.h+4,'#70ecff'));
     rect(x-2,e.y-2,e.w+4,2,'#efffff');
