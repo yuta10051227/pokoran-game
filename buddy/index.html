@@ -528,7 +528,7 @@ const MAP = [
   { id: 5, nm: 'ルート火山', th: 'volcano', nx: [7], x: 108, y: 134 },
   { id: 6, nm: 'ゲートウェイ', th: 'gate', nx: [8], x: 150, y: 50 },
   { id: 7, nm: '古い遺跡', th: 'ruins', nx: [8], x: 150, y: 110 },
-  { id: 8, nm: 'ホストタワー', th: 'boss', nx: [], x: 212, y: 80 },
+  { id: 8, nm: 'こだまの塔', th: 'boss', nx: [], x: 212, y: 80 },
 ];
 function bonusText(th,gains) {
   const values=gains||th.b.map((amount,i)=>Math.max(0,Math.min(amount,STAT_CAP-S[STAT_PROGRESS[i].key])));
@@ -897,7 +897,7 @@ const ITEMS = [
   { id: 'wind', nm: '風の羽', ic: '🪶', hint: 'スカイタワーを 立ち止まらず 一気に走り抜けて クリア', from: 8, to: 18 },
   { id: 'fire', nm: '炎のコア', ic: '🔥', hint: 'ルート火山で 敵を 2体 倒して クリア', from: 5, to: 15 },
   { id: 'bolt', nm: '稲妻の玉', ic: '⚡', hint: 'ゲートウェイの ？ブロックから ⭐を ゲットして クリア', from: 7, to: 16 },
-  { id: 'dark', nm: '闇のかけら', ic: '🌑', hint: 'ホストタワーで 殻を開けて ダメージ1回までで クリア', from: 10, to: 20 },
+  { id: 'dark', nm: '闇のかけら', ic: '🌑', hint: 'こだまの塔で 殻を開けて ダメージ1回までで クリア', from: 10, to: 20 },
 ];
 function awardItems(nd) {
   const got = [], add = id => { if (!S.inv[id]) { S.inv[id] = 1; got.push(ITEMS.find(i => i.id === id)); } };
@@ -908,7 +908,7 @@ function awardItems(nd) {
   if (nd.th === 'boss' && RS.boss && RS.hurt <= 1) add('dark');
   return got;
 }
-// ホストは塔を守る殻。踏みつけ・スター・技で同じ留め具を外す。
+// ガラドンは塔を守る殻。踏みつけ・スター・技で同じ留め具を外す。
 function tapShell(echo=false){
   beep(300,.1,'triangle',.08,360);
   if(echo)beep(300,.14,'triangle',.045,360,.32);
@@ -941,7 +941,7 @@ function unsealHost(e,how){
   skillUI();
 }
 function towerLine(){
-  if(!S.loop)return 'コトン……塔の奥から、タマゴと同じ音がする。';
+  if(!S.loop)return 'コトン……ガラドンの中から、タマゴと同じ音がする。';
   if(S.ancestors.length&&S.bossWin===S.generationBossStart)return '「前に来た子と、足音がすこし違うね」';
   return 'トモリ「合図は覚えてる？ コトン、コトン……」';
 }
@@ -2492,10 +2492,10 @@ const enemyGuide={
   flyer:'大きな耳と小さな翼。上下しながら飛び回る。',
   turret:'その場でじっと待ち、近づくと光の玉を飛ばす。',
   rush:'スターを取ると集まる。光っている間に体当たり！',
-  boss:'ホストタワーを守る大きな殻。中からコトンと音がする。光る留め具を3回踏もう。'
+  boss:'こだまの塔を守る王冠の殻。中からコトンと音がする。光る留め具を3回踏もう。'
 };
 let selectedFoe='nut';
-const enemyName=k=>EDEF[k]?.nm??(k==='boss'?'ホスト':'キラポン');
+const enemyName=k=>EDEF[k]?.nm??(k==='boss'?'ガラドン':'キラポン');
 $('bestiary').onclick=()=>openPanel('敵キャラ図鑑',box=>{
   const info=el('div','backup-info'),grid=el('div');
   grid.id='foeGrid';info.id='foeHint';info.setAttribute('aria-live','polite');
@@ -2503,7 +2503,7 @@ $('bestiary').onclick=()=>openPanel('敵キャラ図鑑',box=>{
     selectedFoe=k;
     for(const b of grid.children)b.setAttribute('aria-pressed',String(b.dataset.kind===k));
     info.textContent=k==='boss'&&S.loop>0&&S.bossWin>0
-      ?'灯守トモリ。風見灯に返事を届けたあと、塔を守るホストの殻から出られなくなっていた。'
+      ?'灯守トモリ。風見灯に返事を届けたあと、王冠の殻「ガラドン」から出られなくなっていた。'
       :enemyGuide[k];
   }
   for(const k of Object.keys(enemyGuide)){
@@ -2524,7 +2524,7 @@ function drawFoePortrait(){
   }else drawImg(enemyPose(k,t),128-8*scale,100-16*scale-hop,scale);
   rect(0,109,VW,51,'#101630');
   ctx.save();ctx.textAlign='center';ctx.fillStyle='#fff3b3';ctx.font='bold 14px sans-serif';
-  ctx.fillText(k==='boss'&&S.loop>0&&S.bossWin>0?'ホスト と トモリ':enemyName(k),128,139);ctx.restore();
+  ctx.fillText(k==='boss'&&S.loop>0&&S.bossWin>0?'ガラドン と トモリ':enemyName(k),128,139);ctx.restore();
 }
 function showDetail(i) {
   dexSel = i; const known = S.dex.includes(i), f = FORMS[i], d = $('ddetail'); d.textContent = '';
@@ -2765,7 +2765,7 @@ $('skipHome').onclick=$('skipRun').onclick=()=>{
   if(!saved)showMsg('案内を終了。保存できず次回また表示されることがあります',3000);
 };
 $('guideBook').onclick=()=>openPanel('ミオの冒険ガイド',box=>{
-  for(const line of ['相棒との出会い｜タマゴを3回温めよう。「いくぞ！」から地図へ。','原っぱ｜▶ で歩き、ジャンプを長く押すと高く跳べるよ。緑の？は真下から叩こう。','風見灯｜小さな旗は再開地点。大きな旗に触れるとクリア！ 森か洞窟へ進もう。','食卓｜拾った食材は「ご飯」で相棒に。ハートが減ったら食事や睡眠で回復。','旅の目標｜相棒を育ててホストタワーのボスに挑もう。'])box.append(el('p','backup-info',line));
+  for(const line of ['相棒との出会い｜タマゴを3回温めよう。「いくぞ！」から地図へ。','原っぱ｜▶ で歩き、ジャンプを長く押すと高く跳べるよ。緑の？は真下から叩こう。','風見灯｜小さな旗は再開地点。大きな旗に触れるとクリア！ 森か洞窟へ進もう。','食卓｜拾った食材は「ご飯」で相棒に。ハートが減ったら食事や睡眠で回復。','旅の目標｜相棒を育ててこだまの塔のガラドンに挑もう。'])box.append(el('p','backup-info',line));
 });
 function startRun(node,revisit=false,lintReplay=false) {
   if (S.energy <= 0 || S.sleeping) return;
@@ -3034,7 +3034,7 @@ const RUN_TIPS = [
   '赤い点滅で火柱の予告。消えたら進める',
   '白いスターを取ったら体当たりで進もう',
   '崩れる橋では止まらず渡り切ろう',
-  'ホストの留め具を3回踏もう。折り返しが狙い目'
+  'ガラドンの留め具を3回踏もう。折り返しが狙い目'
 ];
 function skillUI() {
   const btn=$('bSkill'), kind=currentSkill(), charged=RS.ammo>0, cooling=RS.cool>0;
@@ -3672,7 +3672,7 @@ function clearStage() {
   if (bossRetreat()) {
     runResult.retryNode=nd;
     runResult.reward='拾った食材とビットは持ち帰ったよ。';
-    runResult.next='ホストの光る留め具を上から3回踏んでから、旗へ進もう。';
+    runResult.next='ガラドンの光る留め具を上から3回踏んでから、旗へ進もう。';
     save(); cloudSave();
     return;
   }
@@ -3704,7 +3704,7 @@ function presentRunResult() {
   if (!runResult || !$('runResult').hidden) return;
   const result=runResult;
   $('msg').className='';
-  $('resultMeta').textContent=result.retryNode?'帰還　／　ボス未撃破':result.revisit?'探索完了':result.stage+'　クリア';
+  $('resultMeta').textContent=result.retryNode?'帰還　／　ガラドン未撃破':result.revisit?'探索完了':result.stage+'　クリア';
   $('resultName').textContent=result.name;
   $('towerStory').hidden=!result.tower;
   if(result.tower){
@@ -3719,7 +3719,7 @@ function presentRunResult() {
   $('resultHome').textContent=result.toTable?'食卓へ':'育成に戻る';
   const invitation=result.toTable?'リンゴを食べる？ それとも森か洞窟へ行く？':'次は森と洞窟、どっちへ行く？';
   $('resultNext').textContent=result.firstLight?'ミオ「風見灯がともった！ '+invitation+'」':result.next;
-  $('resultGo').textContent=result.retryNode?'ボスに再挑戦':'次のステージ';
+  $('resultGo').textContent=result.retryNode?'ガラドンに再挑戦':'次のステージ';
   $('resultGo').hidden=result.revisit;
   $('app').inert=true;
   $('runResult').hidden=false;
