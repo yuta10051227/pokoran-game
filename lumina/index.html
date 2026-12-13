@@ -65,7 +65,7 @@ small,.small{color:var(--quiet);font-size:12px;font-weight:600;line-height:1.65}
 .tile.active{border-color:var(--sea);background:#123b42}
 .unknown{filter:brightness(.14)}
 #field{position:relative;overflow:hidden;display:none;flex:1;touch-action:none}
-#world{width:100%;height:100%;display:block;touch-action:none}
+#world{width:100%;height:100%;display:block;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none}
 .playing #field{display:block}.playing nav,.playing #page,.playing header{display:none}
 #meters{position:absolute;top:10px;left:12px;right:12px;display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;pointer-events:none}
 #meters>div,#meters>button,.hud{background:#051924e8;border:1px solid #73979e75;border-radius:9px;padding:6px 10px}
@@ -91,6 +91,18 @@ small,.small{color:var(--quiet);font-size:12px;font-weight:600;line-height:1.65}
 #scan:not(:disabled).lock{background:#73ffd8;box-shadow:inset 0 -3px #1caa8d,0 0 18px #61ffce55}
 #deck{padding-bottom:max(13px,env(safe-area-inset-bottom))}
 #field,#deck{touch-action:none}
+#modal .exchange{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.exchange button{padding:6px 4px;min-height:64px}
+.exchange button[aria-pressed="true"]{border-color:var(--sun);background:#413831;box-shadow:inset 0 0 0 1px var(--sun)}
+.exchange .face{width:34px;height:34px}
+.exchange b{font-size:11px;display:block;overflow-wrap:anywhere}
+#modal .exchange small{font-size:11px}
+@media(max-width:355px),(max-height:660px){
+  #modal .frame:has(.exchange){padding:11px;gap:7px}
+  .exchange button{display:grid;grid-template-columns:26px 1fr;align-items:center;min-height:48px;padding:3px;column-gap:2px}
+  .exchange .face{grid-row:1 / span 2;width:26px;height:26px}
+  .exchange b{font-size:10px}
+}
 </style>
 </head>
 <body>
@@ -443,7 +455,7 @@ const zones=['光る胞子の森','月晶の大洞窟','ほむらの地底湖','
 const names=['ハウサギ','しずく翡翠','トモシクラゲ','花角の白鹿','ホシヒトデ','月の紫晶','ニジバネ','水晶の長竜','ヒナビ','紅の黒曜石','ヨウガンガニ','朝焼けの鳥','星粒の妖精','環星石','ワノフクロウ','天の白クジラ'];
 const lore=['葉のような耳で空の音を聴く。','夜明けの露が何百年もかけて固まった。','傘の斑点が光ると胞子が風に乗る。','角に咲いた花が森の春を告げる。','五つの腕で結晶の壁を渡る。','光にかざすと月の満ち欠けが見える。','光を織って羽に模様を作る。','長い尾が洞窟の天井を星空に変える。','小さな足跡は灰の上で朝まで光る。','冷えても芯には赤い熱が残る。','溶けた岩をすくって巣を築く。','夜明けのたびに羽が生まれ変わる。','一粒の光を大切に運んでいる。','ひとりでに宙に浮かぶ不思議な石。','遺跡の文字を読める最後の番人。','背中に失われた星座を宿す。'];
 const rank=id=>[1,1,2,3][id%4],price=id=>[8,10,14,28][id%4]*2**Math.floor(id/4)*(id%4===3&&s.lab[5]?1.5:1);
-const makeSave=()=>({v:1,cash:0,gear:[0,0,0,0,0],lab:[0,0,0,0,0,0],dex:Array(16).fill(0),stock:Array(16).fill(0),best:0,trips:0,zone:0,pal:0,trust:{},tasks:0,sound:true,story:false});
+const makeSave=()=>({v:1,cash:0,gear:[0,0,0,0,0],lab:[0,0,0,0,0,0],dex:Array(16).fill(0),stock:Array(16).fill(0),best:0,trips:0,zone:0,pal:0,linked:false,trust:{},tasks:0,sound:true,story:false});
 let s=makeSave(),stored=true,friend=null;
 try{Object.assign(s,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch{stored=false}
 let audioCtx,screen='base',time=0,chosen=0,run=null,paused=false,noteTimer,hero,view=0;
@@ -458,7 +470,15 @@ function readFriend(){
   }catch{}
 }
 readFriend();
-if(friend&&(!s.linked||document.referrer.startsWith(location.origin+'/pokoran-game/buddy/')||document.referrer.endsWith('/buddy/'))){s.pal=-1;s.linked=true;save()}
+// 初めての連携でも、すでに一緒に探査した相棒や選んだペットを優先する。
+if(friend&&!s.linked){
+  s.linked=true;
+  if(s.trips===0&&s.pal===0){
+    s.pal=-1;
+    notice(friend.name+' が合流！ ペットの庭で交代できるよ');
+  }
+  save();
+}
 if(s.pal===-1&&!friend)s.pal=0;
 while(s.lab.length<6)s.lab.push(0);
 function sound(a,b,d=.13){
@@ -581,7 +601,7 @@ function popup(html){$('modal').innerHTML='<div class="frame stack">'+html+'</di
 function closePop(){$('modal').hidden=true;$('modal').textContent=''}
 function showHelp(){
  popup(heading('MISSION　01','森の底へ','星の記録を失った小さな探査機。相棒と一緒に、地底の生き物を探そう。')+
- '<div class="row">'+face(0)+'<p>画面をドラッグして下へ。<br>光る輪に入ったら「採集」！</p></div><p>電池が切れる前に「自動帰還」。持ち帰った標本を売って、装備を強化しよう。</p><small>キーボードなら矢印で移動、空白で採集、Rで帰還。</small>'+button('begin','相棒と出発する','gold')+button('cancel','基地へ戻る'))
+ '<div class="row">'+face(s.pal)+'<p>画面をドラッグして下へ。<br>光る輪に入ったら「採集」！</p></div><p>電池が切れる前に「自動帰還」。持ち帰った標本を売って、装備を強化しよう。</p><small>キーボードなら矢印で移動、空白で採集、Rで帰還。</small>'+button('begin','相棒と出発する','gold')+button('cancel','基地へ戻る'))
 }
 function act(action){
  const [a,j]=action.split(':'),i=Number(j);
@@ -591,6 +611,7 @@ function act(action){
  if(a==='buddy'){save();location.href=returnLink;return}
  if(a==='go')return s.story?begin():showHelp();
  if(a==='begin'){s.story=true;save();begin();return}
+ if(a==='pick'||a==='replace'||a==='decline')return chooseExchange(a,i);
  if(a==='continue'){closePop();paused=false;return}
  if(a==='abort'){finish(false,true);return}
  if(a==='done'){closePop();return render()}
@@ -651,7 +672,7 @@ function begin(){
   closePop();$('toast').className='';$('shell').classList.add('playing');
   hero=null;paused=false;arrows={};pad=null;resize();
   const z=s.zone;
-  run={x:180,y:z*600+38,base:z*600,deep:z*600,dir:1,air:battery(),t:0,heat:0,flash:0,back:false,bag:[],nodes:[],vents:[],target:null,grace:0,pulse:0,hint:'',until:0,px:140,py:z*600+56,stars:[],scanned:new Set(),alert:false};
+  run={x:180,y:z*600+38,base:z*600,deep:z*600,dir:1,air:battery(),t:0,heat:0,flash:0,back:false,bag:[],exchanged:false,exchange:null,nodes:[],vents:[],target:null,grace:0,pulse:0,hint:'',until:0,px:140,py:z*600+56,stars:[],scanned:new Set(),alert:false};
   for(let b=z;b<4;b++){
     const add=(type,x,m)=>run.nodes.push({id:b*4+type,x,y:b*600+6*m,ox:x,oy:b*600+6*m,seed:Math.random()*6});
     add(0,180,17);add(1,78,30);add(0,265,37);add(2,180,54);add(1,293,67);add(0,65,70);add(3,177,84);
@@ -668,16 +689,52 @@ function updateBag(){
   $('cargo').innerHTML='<small>積載 '+r.bag.length+'/'+capacity()+'</small>　<span class="goldText">'+value(r.bag)+' C</span>'
 }
 function signal(msg,length=1.4){run.hint=msg;run.until=run.t+length}
+// 交換は満杯で共鳴した珍種を採る場合だけ。選んでいる間は通常の一時停止と同じ。
+function canExchange(r,q){
+  return !r.exchanged&&!r.back&&r.bag.length===capacity()&&q&&!q.got&&rank(q.id)===3&&r.scanned.has(q.id>>2);
+}
+function askExchange(q){
+  paused=true;pad=null;arrows={};
+  run.exchange={q,slot:-1};
+  $('field').inert=$('deck').inert=true;
+  popup('<div class="row">'+face(q.id)+'<div>'+heading('RESONANCE　/　共鳴',names[q.id],price(q.id)+' C　珍種を見つけた！')+'</div></div>'+
+    '<p>どの標本と入れ替える？</p><small>交換は探査ごとに1回。手放した標本は持ち帰れません。選んでいる間は電池が減りません。</small>'+
+    '<div class="exchange">'+run.bag.map((id,i)=>'<button class="btn" aria-pressed="false" data-a="pick:'+i+'">'+face(id)+'<b>'+names[id]+'</b><small>'+price(id)+' C</small></button>').join('')+'</div>'+
+    button('replace','交換する','gold',true)+button('decline','交換しない'));
+}
+function chooseExchange(a,i){
+  const r=run,e=r?.exchange;
+  if(!paused||!e||!canExchange(r,e.q))return;
+  if(a==='pick'){
+    if(!Number.isInteger(i)||i<0||i>=r.bag.length)return;
+    e.slot=i;
+    $('modal').querySelectorAll('.exchange button').forEach((btn,k)=>btn.setAttribute('aria-pressed',String(i===k)));
+    const ok=$('modal').querySelector('[data-a="replace"]');
+    ok.textContent=names[r.bag[i]]+' を手放して交換';ok.disabled=false;
+    return;
+  }
+  if(a==='replace'&&e.slot<0)return;
+  closePop();r.exchange=null;paused=false;
+  $('field').inert=$('deck').inert=false;
+  if(a==='replace'){
+    r.exchanged=true;
+    collectNode(r,e.q,e.slot);
+  }else signal('交換を見送った。まだ1回使えるよ');
+}
 function take(){
   const r=run;if(!r||paused||r.back||r.pulse>0)return;
-  if(r.bag.length>=capacity())return signal('満杯！ 自動帰還で持ち帰ろう');
   const q=r.target||(r.grace>0?r.last:null);
+  if(canExchange(r,q))return askExchange(q);
+  if(r.bag.length>=capacity())return signal('満杯！ 自動帰還で持ち帰ろう');
+  if(!q){r.pulse=.28;return signal('輪の中に標本を入れよう',.8)}
+  collectNode(r,q,r.bag.length);
+}
+function collectNode(r,q,slot){
   r.pulse=.28;
-  if(!q)return signal('輪の中に標本を入れよう',.8);
-  q.got=true;r.bag.push(q.id);r.target=r.last=null;r.grace=0;
+  q.got=true;r.bag[slot]=q.id;r.target=r.last=null;r.grace=0;
   const z=q.id>>2;
   const pair=r.bag.some(i=>(i>>2)===z&&i%4===1)&&r.bag.some(i=>(i>>2)===z&&i%4!==1);
-  let text=names[q.id]+'　+'+price(q.id)+' C';
+  let text=r.exchanged?names[q.id]+' と交換した！':names[q.id]+'　+'+price(q.id)+' C';
   if(pair&&!r.scanned.has(z)){
     r.scanned.add(z);text='共鳴！ '+(100*z+84)+'mに珍種が出現';r.air=Math.min(battery(),r.air+(s.lab[4]?9:4));
   }
@@ -733,13 +790,14 @@ function tick(dt){
   if(warn&&!r.alert)sound(800,230,.42);r.alert=warn;
   $('depth').innerHTML='<b class="big">'+Math.floor(r.y/6)+'m</b>';
   $('air').innerHTML='<div class="spread '+(warn?'red':'')+'"><small>電池</small>'+Math.ceil(r.air)+'秒　帰還 '+secs+'秒</div><div class="progress"><i style="width:'+clamp(r.air/battery()*100,0,100)+'%;background:'+(warn?'#ff776a':'#63fedb')+'"></i></div>';
-  const full=r.bag.length===capacity();
-  $('hint').textContent=r.back?'基地へ帰還中　あと約'+secs+'秒':warn?'電池残量に注意！ 今すぐ帰還':r.until>r.t?r.hint:full?'積載いっぱい！ 帰還して売却しよう':r.target?names[r.target.id]+'　採集できるよ':r.y>=limit()*6-2?limit()<400?'耐圧限界！ 基地でフレームを強化':'最深部に到達！ 持ち帰ろう':r.t<4?'下へドラッグして降下しよう':zones[Math.min(3,Math.floor(r.y/600))]+'　赤い放電に注意';
+  const full=r.bag.length===capacity(),swap=canExchange(r,r.target||(r.grace>0?r.last:null));
+  const pending=full&&!r.exchanged&&r.nodes.find(q=>!q.got&&rank(q.id)===3&&r.scanned.has(q.id>>2));
+  $('hint').textContent=r.back?'基地へ帰還中　あと約'+secs+'秒':warn?'電池残量に注意！ 今すぐ帰還':r.until>r.t?r.hint:swap?'共鳴した珍種と交換できる！':pending?'満杯でも珍種と1回だけ交換できるよ':full?'積載いっぱい！ 帰還して売却しよう':r.target?names[r.target.id]+'　採集できるよ':r.y>=limit()*6-2?limit()<400?'耐圧限界！ 基地でフレームを強化':'最深部に到達！ 持ち帰ろう':r.t<4?'下へドラッグして降下しよう':zones[Math.min(3,Math.floor(r.y/600))]+'　赤い放電に注意';
   $('hint').classList.toggle('red',warn);
-  $('scan').classList.toggle('lock',!!r.target);$('scan').disabled=r.back||full;
-  $('scan').textContent=full?'満杯':r.target?'採集！':'採集';
+  $('scan').classList.toggle('lock',!!r.target);$('scan').disabled=r.back||(full&&!swap);
+  $('scan').textContent=swap?'交換':full?'満杯':r.target?'採集！':'採集';
   $('homeward').className='btn '+(full||warn?'teal':'');
-  $('help').textContent=r.back?'帰還中は放電を防げるよ':r.scanned.has(Math.floor(r.y/600))?'共鳴中　金色の光を探そう':'同じ層の生物と鉱石を集めて珍種を呼ぼう'
+  $('help').textContent=r.back?'帰還中は放電を防げるよ':pending?'共鳴中　'+pending.oy/6+'m付近で金色の光を探そう':full?'自動帰還で標本を持ち帰ろう':r.scanned.has(Math.floor(r.y/600))?'共鳴中　金色の光を探そう':'同じ層の生物と鉱石を集めて珍種を呼ぼう'
 }
 function drawWorld(){
   const r=run;if(!r)return;
@@ -829,7 +887,12 @@ window.addEventListener('keydown',e=>{
   if(e.code==='Space')take();if(e.code==='KeyR')homeward();if(e.code==='Escape')pause()
 });
 window.addEventListener('keyup',e=>{arrows[e.code]=false});
-window.addEventListener('blur',pause);
+// 操作中にブラウザのフォーカスだけ外れても、表示中の探査は続ける。
+window.addEventListener('blur',()=>{
+  arrows={};
+  if(pad&&!world.hasPointerCapture(pad.id))pad=null;
+});
+window.addEventListener('pagehide',pause);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
 window.addEventListener('pageshow',e=>{if(e.persisted&&!run)location.reload()});
 window.addEventListener('resize',()=>{if(run)resize();else if(hero)render('base')});
