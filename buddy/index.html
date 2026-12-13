@@ -874,6 +874,7 @@ function rollDay() {
   return (back ? 'おかえり。ログインボーナス ' : 'Day ' + dayNum() + '  ログインボーナス ') + '◆+' + c + '\n🔥 ' + S.streak + '日連続';
 }
 const ACH = [
+  {id:'nightSky',nm:'星空の案内人',t:()=>nightCount()===9},
   {id:'gather',nm:'世界の食材王',t:()=>S.found.length===18},
   {id:'chef',nm:'旅の料理人',t:()=>S.recipes.length===9},
   { id: 'hatch', nm: 'ふ化', t: () => S.form >= 1 }, { id: 'adult', nm: '大人へ', t: () => S.dex.some(i => FORMS[i].lv >= 3) },
@@ -1011,6 +1012,8 @@ const CATALOG=[
   ['spark','夕焼けの残像',45,'走った後にオレンジ色が残る。','bit'],
   ['frame','金の称号枠',55,'ステータスカードの称号を金色で囲む。','book'],
   ['lintPin','リントの光バッジ',null,'2-1の寄り道で見つけた、相棒の胸に光るバッジ。','bit'],
+  ['moonPin','三日月の髪飾り',null,'星の裏道を3面発見。小さな月を頭に飾れる。','bit'],
+  ['skyCrown','夜明けの冠',null,'9面すべての星の裏道を走破した証。','flag'],
   ['roomTrail','星砂の足あと',null,'秘密の部屋で発見。相棒が走ると金色の残像が出る。','bit']
 ];
 const equipped=id=>S.outfit.includes(id);
@@ -1421,14 +1424,61 @@ function routeSection(kind, start, width, level, r, solids, gap, reward, spawn) 
 }
 // 分岐先に数マスの差を持たせながら、奥の面ほど長くする。
 const ROUTE_LENGTH = [70, 80, 82, 90, 92, 94, 100, 102, 114];
-function routeLength(node) { return ROUTE_LENGTH[node.id] + Math.min(S.loop, 4) * 6; }
+// 終盤はジャンプのリズムを変える。周回も加算し、8区間で打ち止め。
+const finishPatterns=['PGH','PHG','HPG','GGP','GHG','PGP','HPH','BPG','GPH'];
+function finishPlan(node){
+  const depth=DEPTH[node.id], lap=Math.min(4,S.loop);
+  const count=depth+lap+(depth>=2?1:0);
+  const pattern=finishPatterns[node.id];
+  return Array.from({length:Math.min(count,8)},(_,i)=>pattern[(i+lap)%pattern.length]);
+}
+function routeLength(node) { return ROUTE_LENGTH[node.id]+Math.min(S.loop,4)*6+finishPlan(node).length*8; }
+function addFinishRun(node,plan){
+  if(!plan.length)return;
+  const start=LW-(node.th==='boss'?38:18), extra=plan.length*8;
+  const sky=node.th==='sky';
+  LW+=extra;
+  G=G.map((row,i)=>{
+    const next=new Uint8Array(LW);
+    next.set(row.subarray(0,start));next.set(row.subarray(start),start+extra);
+    if(i===GROUND||(!sky&&i===GROUND+1))next.fill(sky?7:1,start,start+extra);
+    if(node.th==='cave'&&i<=1)next.fill(2,start,start+extra);
+    return next;
+  });
+  for(const k of coinsL)if(k.x>=start*T)k.x+=extra*T;
+  for(const e of enemies)if(e.x>=start*T){e.x+=extra*T;e.bx+=extra*T}
+  for(const key of Object.keys(forced)){
+    const [r,c]=key.split(',').map(Number);
+    if(c>=start){forced[r+','+(c+extra)]=forced[key];delete forced[key]}
+  }
+  plan.forEach((kind,i)=>{
+    const c=start+i*8+4;
+    const strong=DEPTH[node.id]+S.loop>=3;
+    if(kind==='G'||kind==='B'){
+      const width=(strong||sky)&&F().lv>1?2:1;
+      G[GROUND].fill(kind==='B'?8:0,c,c+width);G[GROUND+1].fill(0,c,c+width);
+    }else if(kind==='P'){
+      G[7][c]=6;G[7][c+1]=6;
+      if(strong){G[6][c]=G[6][c+1]=6;G[7][c-1]=G[7][c+2]=2}
+    }else{
+      G[7][c]=G[7][c+1]=2;
+      if(strong){G[6][c+1]=2;G[7][c+2]=2}
+    }
+    for(let j=-1;j<=2;j++)coinsL.push({x:(c+j)*T+8,y:((kind==='P'||kind==='H')&&strong?70:87)+(j===-1||j===2?10:0),got:false});
+    if(i>0&&kind!=='G'&&kind!=='B'&&plan[i-1]!=='G'&&plan[i-1]!=='B'){
+      const type=node.th==='gate'?'shell':'walker', d=EDEF[type],x=(c-3)*T;
+      enemies.push({kind:type,x,bx:x,y:GROUND*T-d.h,w:d.w,h:d.h,vx:-(24+DEPTH[node.id]*2),vy:0,alive:true,st:'walk',onGround:true,kick:0});
+    }
+  });
+}
 function genLevel(node) {
   const depth = DEPTH[node.id];
   const lap = Math.min(S.loop, 4);
   const th = TH[node.th], form = FORMS[S.form], diff = S.clears + S.loop * 3, boss = node.th === 'boss';
   const r = rng(node.id * 131 + diff * 7919 + 5);
   curNode = node; curTh = th; walkerSpr = mkWalker(th.en); inRoom = false; stash = null; forced = {};
-  LW = routeLength(node);
+  const plan=finishPlan(node);
+  LW = routeLength(node)-plan.length*8;
   G = [...Array(ROWS)].map(() => new Uint8Array(LW)); coinsL = []; enemies = []; items = []; bolts = []; pipes = [];
   const gap = new Uint8Array(LW), solids = [], eList = [];
   const lv = form.lv, maxGap = lv <= 1 ? 2 : 3, maxPillar = lv <= 1 ? 1 : 2, platRow = lv <= 1 ? 7 : 6;
@@ -1442,7 +1492,7 @@ function genLevel(node) {
   const reward = (col,row) => coinsL.push({x:col*T+8,y:row*T+8,got:false});
   const spawn = (col,kind) => {
     const d=EDEF[kind], x=col*T;
-    const pace = 22 + depth + lap;
+    const pace = 22 + depth*2 + lap*2;
     const e={kind,x,y:GROUND*T-d.h,w:d.w,h:d.h,vx:-pace,vy:0,alive:true,st:'walk',
       cd:1+r()*1.5,onGround:true,bx:x,by:64+r()*10,ph:r()*6,kick:0};
     if(kind==='flyer'){e.y=e.by;e.vx=-28}
@@ -1560,12 +1610,12 @@ function genLevel(node) {
     coinsL=coinsL.filter(k=>k.x>=sc*T && k.x<(sc+11)*T);
     enemies=[];
     for (let x=7;x<LW-18;x+=8+Math.floor(r()*3)) {
-      if ((x>=sc-3 && x<=sc+10) || (warpC>0 && Math.abs(x-warpC)<5)) continue;
+      if ((x>=sc-3 && x<=sc+15) || (warpC>0 && Math.abs(x-warpC)<5)) continue;
       G[GROUND].fill(0,x,x+2);
       for(let j=-1;j<=2;j++) coinsL.push({x:(x+j)*T+8,y:j===0||j===1?92:106,got:false});
     }
     for(let x=12;x<LW-18;x+=25) {
-      if(x>=sc-5 && x<=sc+15) continue;
+      if(x>=sc-7 && x<=sc+18) continue;
       const d=EDEF.flyer;
       enemies.push({kind:'flyer',alive:true,x:x*T,bx:x*T,y:58,by:58,ph:r()*6,vx:-28,w:d.w,h:d.h});
     }
@@ -1599,12 +1649,21 @@ function genLevel(node) {
     G[GROUND][col]=0;G[GROUND+1][col]=0;
     for(const x of [col-1,col,col+1]) reward(x,6);
   }
+  // 穴の先で最初の一歩がすぐ壁になる組み合わせを避ける。
+  for(let col=1;col<LW-3;col++){
+    if(G[GROUND][col]||!G[GROUND][col+1]||(!G[7][col+1]&&!G[7][col+2]))continue;
+    for(let j=col;j>=0&&!G[GROUND][j];j--){
+      G[GROUND][j]=node.th==='sky'?7:1;
+      if(node.th!=='sky')G[GROUND+1][j]=1;
+    }
+  }
+  addFinishRun(node,plan);
   /* ゴール手前の階段（高いほど高得点） */
   for (let i = 0; i < 4; i++) for (let j = 0; j <= i; j++) G[GROUND - 1 - j][LW - 15 + i] = 2;
-  if (boss) enemies.push({ kind: 'boss', x: (LW - 28) * T, y: GROUND * T - 16, w: 20, h: 16, vx: -34, vy: 0, alive: true, hp: 3, minX: (LW - 36) * T, maxX: (LW - 19) * T, flash: 0, st: 'walk', kick: 0 });
+  if (boss) enemies.push({ kind: 'boss', x: (LW - 28) * T, y: GROUND * T - 16, w: 20, h: 16, vx: -(34+lap*5), vy: 0, alive: true, hp: 3, minX: (LW - 36) * T, maxX: (LW - 19) * T, flash: 0, st: 'walk', kick: 0 });
   flagX = poleX();
   placeCoinsInOpenSpace(LW - 9);
-  tleft = 142 + Math.ceil((LW - ROUTE_LENGTH[0]) * .3);
+  tleft = 142 + Math.ceil((LW - ROUTE_LENGTH[0]) * .23) - Math.min(32,depth*5+lap*4);
 }
 /* ボーナス部屋 */
 function genRoom() {
@@ -1737,20 +1796,22 @@ function drawPlayer() {
   if (p.onGround && sp > 25) bob = Math.abs(Math.sin(runT * 3)) * 2;
   ctx.save(); ctx.translate(Math.round(p.x + p.w / 2 - cam), Math.round(p.y + p.h - bob)); ctx.rotate(lean); ctx.scale(sq.x * (p.face < 0 ? -1 : 1), sq.y); ctx.drawImage(img, -8, -16);
   if (equipped('lintPin')) drawLintPin(1,-6,1);
+  drawNightHat(0,-16,1);
   if (p.star > 0) { ctx.globalAlpha = .3; ctx.fillStyle = '#ffe14d'; ctx.fillRect(-6, -14, 12, 14); } ctx.restore();
 }
 
 /* パイプに入る（▼） */
 function pressDown() {
   if (mode !== 'run') return; const p = P1; if (!p.onGround) return;
+  if(inRoom&&RS.night){leaveNight(false);return}
+  if(inRoom&&RS.roomPuzzle?.claimed&&Math.abs(p.x+p.w/2-RS.roomPuzzle.chestX)<15){beginNight();return}
   if (readStatSign(p)) return;
   const col = Math.floor((p.x + p.w / 2) / T), row = Math.floor((p.y + p.h + 1) / T);
   if (!G[row] || G[row][col] !== 6) return;
   const pp = pipes.find(q => (col === q.c || col === q.c + 1) && row === q.r); if (!pp) return;
   beep(260, .35, 'triangle', .07, 90); if (pp.kind !== 'exit') S.secret++;
   if (pp.kind === 'exit') exitRoom(pp);
-  else if (pp.kind === 'bonus') enterRoom(pp);
-  else if (pp.kind === 'warp') { p.x = pp.tc * T; p.y = GROUND * T - p.h; p.vx = p.vy = 0; p.inv = .8; cam = clamp(p.x - 100, 0, LW * T - VW); showMsg('ワープ！ 秘密の 近道だ', 1800); burst(p.x + 6, p.y + 8, '#5cf2ff', 14); }
+  else enterRoom(pp);
 }
 function enterRoom(pp) {
   stash = { G, LW, coinsL, enemies, items, bolts, pipes, flagX, pp, px: P1.x, py: P1.y };
@@ -1759,13 +1820,14 @@ function enterRoom(pp) {
   else genRoom();
   inRoom = true; P1.x = 24; P1.y = GROUND * T - P1.h; P1.vx = P1.vy = 0; P1.inv = .5; cam = 0;
   showRoomPuzzle(); ui();
-  showMsg('秘密の部屋！ 光の印を3つ集めよう', 2200);
+  showMsg(RS.roomPuzzle.claimed?'開いた宝箱で ▼ を押してみよう':'秘密の部屋！ 光の印を3つ集めよう', 2200);
 }
 function exitRoom(pp) {
   RS.roomMap={G,LW,coinsL,enemies,items,bolts,pipes,flagX};
   trail=[]; ({ G, LW, coinsL, enemies, items, bolts, pipes, flagX } = stash); const q = stash.pp; inRoom = false; stash = null;
   P1.x = q.c * T + T - P1.w / 2; P1.y = q.r * T - P1.h; P1.vx = P1.vy = 0; P1.inv = .6;
-  cam = clamp(P1.x - 100, 0, LW * T - VW); showForage(); ui(); showMsg('おかえり！', 1000);
+  if(q.kind==='warp'){P1.x=q.tc*T;P1.y=GROUND*T-P1.h;P1.inv=.8}
+  cam = clamp(P1.x - 100, 0, LW * T - VW); showForage(); ui(); showMsg(q.kind==='warp'?'秘密の近道を通った！':'おかえり！', 1000);
 }
 
 /* ====================== お世話ボタン ====================== */
@@ -1877,7 +1939,7 @@ function kitchen(page=0) {
       box.append(el('div','note','金色の食材はジャンプで探そう。「進む」は本編。「再訪」ではお助けを消費せず進み具合も変わらないよ。'));
       for(const n of MAP) {
         const i=n.id, open=reachable(i), known=k=>S.found.includes(k)?foodName(k)+' ×'+stock(k):'？？？';
-        line(i,(i===wish?'★ ':'')+n.nm,known(i)+' / '+known(i+9)+'\n'+(open?'金色の場所　'+rareHint(i):'先のワールドで発見'),
+        line(i,(i===wish?'★ ':'')+n.nm+(S.owned.includes('night'+i)?'　星座 ✓':''),known(i)+' / '+known(i+9)+'\n'+(open?'金色の場所　'+rareHint(i):'先のワールドで発見'),
           open?(choices().includes(i)?'進む':'再訪'):'未開放',!open||!S.form||S.sleeping||S.energy<=0,()=>{
             $('ppBack').click(); startRun(n,!choices().includes(i));
           });
@@ -1989,11 +2051,94 @@ function drawStarBoxCue() {
   ctx.fillText('スター',x,y+9);
   ctx.restore();
 }
+/* 開いた宝箱の下に続く、面ごとの星の裏道。部屋と本線を別々に保持する。 */
+const NIGHT_HILLS=[[1,2,1],[2,1,3],[1,3,2],[3,2,4],[2,4,1],[3,1,4],[4,2,3],[2,4,4],[4,3,4]];
+const nightCount=()=>MAP.filter(n=>S.owned.includes('night'+n.id)).length;
+function beginNight(){
+  const id=curNode.id, depth=DEPTH[id];
+  const back={G,LW,coinsL,enemies,items,bolts,pipes};
+  const stars=[];
+  const seconds=21-depth-Math.min(2,S.loop)+(tired()?7:0);
+  RS.night={back,stars,seconds,started:false};
+  LW=32+depth*2;
+  G=Array.from({length:ROWS},()=>new Uint8Array(LW));
+  G[GROUND].fill(1);G[GROUND+1].fill(1);
+  coinsL=[];enemies=[];items=[];bolts=[];pipes=[];
+  NIGHT_HILLS[id].forEach((height,i)=>{
+    const col=7+i*(9+depth);
+    for(let x=1-height;x<height;x++){
+      const h=height-Math.abs(x);
+      for(let y=1;y<=h;y++)G[GROUND-y][col+x]=2;
+    }
+    stars.push({x:col*T+8,y:(GROUND-height)*T-9,got:false});
+  });
+  // 星の最後の一つを取り逃しても、反対側から階段で戻れる。
+  Object.assign(P1,{x:24,y:GROUND*T-P1.h,vx:0,vy:0,onGround:true,air2:false,star:0,inv:0});
+  cam=0;trail=[];parts=[];
+  nightPack();ui();showMsg('星の裏道　'+seconds+'秒で星を3つ！',1300);
+}
+function nightPack(){
+  const n=RS.night;
+  packView('星の裏道','星 '+n.stars.filter(a=>a.got).length+'/3',
+    n.stars.map((a,i)=>[ICURL.bit,'星 '+(i+1),!a.got]),'3つ集めると星座が光るよ。地上で▼を押すと戻る');
+}
+function leaveNight(won){
+  ({G,LW,coinsL,enemies,items,bolts,pipes}=RS.night.back);
+  RS.night=null;trail=[];parts=[];
+  Object.assign(P1,{x:RS.roomPuzzle.chestX-P1.w/2,y:GROUND*T-P1.h,vx:0,vy:0,onGround:true,air2:false,inv:.6});
+  cam=clamp(P1.x-100,0,LW*T-VW);
+  let message='宝箱で ▼ を押すと再挑戦できるよ';
+  if(won){
+    const id='night'+curNode.id;
+    const first=!S.owned.includes(id);
+    if(first){S.owned.push(id);S.coins+=15}
+    const count=nightCount();
+    message='星座完成！ '+count+' / 9'+(first?'　◆+15':'　達成済み');
+    for(const [need,key,name] of [[3,'moonPin','三日月の髪飾り'],[9,'skyCrown','夜明けの冠']]){
+      if(count<need||S.owned.includes(key))continue;
+      S.owned.push(key);S.outfit.push(key);message+='\n'+name+'を入手！';
+    }
+    burst(RS.roomPuzzle.chestX,108,'#ffd960',18);
+    beep(580,.35,'triangle',.06,1180);save();cloudSave();
+  }
+  showRoomPuzzle();ui();showMsg(message,2200);
+}
+function tickNight(p,dt){
+  const n=RS.night;
+  if(keys.l||keys.r||!p.onGround)n.started=true;
+  if(n.started)n.seconds-=dt;
+  if(n.seconds<=0){leaveNight(false);showMsg('時間切れ！ 宝箱で ▼ を押すと再挑戦',1800);return}
+  for(const a of n.stars){
+    if(a.got||Math.abs(p.x+p.w/2-a.x)>12||Math.abs(p.y+p.h/2-a.y)>13)continue;
+    a.got=true;beep(810,.18,'triangle',.07,1590);nightPack();
+    burst(a.x,a.y,'#ffcf56',7);
+  }
+  if(n.stars.every(a=>a.got))leaveNight(true);
+}
+function drawNight(){
+  for(const a of RS.night.stars){
+    if(a.got)continue;
+    const x=a.x-cam,y=a.y+2*Math.sin(t*4);
+    rect(x-6,y-2,13,5,'#f99f39');rect(x-2,y-6,5,13,'#f99f39');
+    rect(x-4,y-3,9,7,'#ffe060');rect(x-1,y-5,3,11,'#fff49a');
+    rect(x-5,y-1,11,3,'#fff49a');rect(x-1,y-1,3,3,'#fff');
+  }
+}
+function drawNightHat(x,y,k){
+  const dot=(u,v,w,h,c)=>rect(x+u*k,y+v*k,w*k,h*k,c);
+  if(equipped('skyCrown')){
+    dot(-5,0,10,2,'#e38a29');dot(-5,-3,2,4,'#ffd964');dot(3,-3,2,4,'#ffd964');
+    dot(-1,-4,2,5,'#fff483');dot(-4,-1,8,2,'#ffe577');dot(-1,-1,2,2,'#62dafe');
+  }
+  if(equipped('moonPin')){
+    dot(4,3,2,4,'#fff796');dot(5,2,2,1,'#ffd460');dot(5,7,3,1,'#ffd460');dot(8,6,1,1,'#fff796');
+  }
+}
 function showRoomPuzzle() {
   const puzzle=RS.roomPuzzle;
   const count=puzzle.marks.filter(mark=>mark.got).length;
   packView('秘密の部屋','光の印 '+count+'/3',puzzle.marks.map((mark,i)=>[ICURL.bit,'光の印 '+(i+1),!mark.got]),
-    puzzle.claimed?'宝箱を開けたよ。右の土管で ▼':count===3?'右の宝箱が開いた！ 近づいてみよう':'床と高い棚を探そう。出口の土管はいつでも使えるよ。');
+    puzzle.claimed?'宝箱で▼ 星の裏道　／　右の土管で▼ 出口':count===3?'右の宝箱が開いた！ 近づいてみよう':'床と高い棚を探そう。出口の土管はいつでも使えるよ。');
 }
 function updateRoomPuzzle(p) {
   const puzzle=RS.roomPuzzle;
@@ -2038,6 +2183,10 @@ function drawRoomPuzzle() {
     rect(x-1,y-2,2,3,'#f3fff6');
   }
   const x=puzzle.chestX-cam, open=puzzle.marks.every(mark=>mark.got);
+  if(puzzle.claimed){
+    const y=98+Math.sin(t*5)*2;
+    rect(x-4,y,9,2,'#fff893');rect(x-2,y+2,5,2,'#ffe464');rect(x,y+4,1,2,'#ffe464');
+  }
   rect(x-8,117,17,11,'#231934');rect(x-7,118,15,9,puzzle.claimed?'#465064':open?'#f3b650':'#78604b');
   rect(x-6,113,13,5,puzzle.claimed?'#465064':open?'#fff2a1':'#78604b');
   rect(x-1,119,3,4,open?'#fff2a1':'#302642');
@@ -2179,6 +2328,9 @@ function makeStageCard(node, favorite, bonus) {
     const available=statLevel(key)>=level;
     meta.append(el('span',available?'nodeBonus':'',(available?'✓ ':'')+'寄り道 '+talent.label+STAT_STEPS[level-1]));
   }
+  if(S.owned.includes('night'+id))meta.append(el('span','nodeBonus','★ 星座完成'));
+  const beats=finishPlan(node).length;
+  if(beats)meta.append(el('span',null,'終盤 '+beats+'連続'));
   if(bonus)meta.append(el('span','nodeBonus','ドロップ2倍'));
   const body=el('span','nodeBody');
   body.append(head,el('span','nodeGuide',guide),el('span','nodeFood',food),el('span','nodeHint',hint),meta);
@@ -2191,6 +2343,12 @@ function openMap() {
   const box = $('choices'); box.textContent = '';
   const ch=choices(), wish=dailyDish().wish, bonus=dailyId();
   $('mapp').querySelector('h3').textContent = ch.length > 1 ? '次の行き先を選ぼう' : '次のステージ';
+  if(S.owned.includes('roomTrail')){
+    const count=nightCount();
+    const stars=el('div','mrow','星座 '+count+'/9　'+(count<3?'3面で月の飾り':count<9?'全9面で夜明けの冠':'全ての星座が輝いている'));
+    stars.append(el('small',null,'　開いた宝箱で ▼'));
+    box.append(stars);
+  }
   for(const id of ch) box.append(makeStageCard(MAP[id],id===wish,id===bonus));
   if (S.loop>=1 && S.bossWin>0 && (S.loop>1||S.at>=0) && !S.owned.includes('lintPin')) {
     const replay=el('button','act','リントの寄り道を探しに行く');
@@ -2343,6 +2501,8 @@ function startRun(node,revisit=false,lintReplay=false) {
   cam = 0; parts = []; keys.l = keys.r = keys.j = keys.d = 0; goal = null;
   RS = { hurt: 0, kills: 0, star: false, boss: false, used: 0, lim: LW * T / 42, tl0: tleft }; resetFx();
   RS.revisit=revisit;
+  RS.beats=finishPlan(node);
+  RS.finale=LW-(node.th==='boss'?38:18)-RS.beats.length*8;
   RS.helper = !revisit && S.loop >= 1 && S.bossWin > 0 ? {ready: true} : null;
   const lintReplayAllowed=lintReplay && revisit && node.id===0 && S.loop>=1 && S.bossWin>0;
   RS.lintDetour = lintReplayAllowed || Boolean(RS.helper && S.loop===1 && node.id===0);
@@ -2407,7 +2567,7 @@ function ui() {
   setLb('aSleep', S.sleeping ? '起きる' : '寝る');
   setLb('aGo', S.form === 0 ? 'まだ 無理' : 'いくぞ！');
   if(mode==="run") skillUI();
-  const nn = curNode && (mode === 'run' || mode === 'goal') ? (inRoom ? 'ボーナス部屋' : stageNo(curNode.id) + ' ' + curNode.nm) : '';
+  const nn = curNode && (mode === 'run' || mode === 'goal') ? (inRoom ? (RS.night?'星の裏道':'ボーナス部屋') : stageNo(curNode.id) + ' ' + curNode.nm) : '';
   $('hcoin').textContent = nn + '  ⏱' + Math.ceil(tleft) + '  ◆' + Math.floor(S.coins) + (P1 && P1.star > 0 ? ' ⭐' + Math.ceil(P1.star) : '');
 }
 
@@ -2611,9 +2771,9 @@ function skillUI() {
     RS.helper?(RS.helper.ready?'リントの盾 1回':'リント同行中'):'';
   $('runTrack').hidden=inRoom;
   $('runTrack').value=clamp(Math.round(100*(P1.x+P1.w/2)/poleX()),0,100);
-  const status=inRoom?'秘密の部屋':'中間旗 '+active+' / '+RS.flags.length;
+  const status=RS.night?'星の裏道　残り '+Math.ceil(RS.night.seconds)+'秒':inRoom?'秘密の部屋':'中間旗 '+active+' / '+RS.flags.length;
   const ability=inRoom?'技はお休み':!charged?'技を使い切った':!kind?(orbs?'色つき？で技を借りよう':'技なし'):(kind+'の技'+(boosted()?'＋':'')+' 残り'+RS.ammo+'回');
-  const tip=inRoom?'光の印を3つで宝箱が開くよ。出口の土管で ▼':RS.lintDetour&&RS.lintDetourOpen&&!S.owned.includes('lintPin')?'リントの光る足場で、上のバッジへ':RUN_TIPS[curNode.id];
+  const tip=RS.night?'星を3つ集めよう。地上で ▼ を押すと戻る':inRoom?(RS.roomPuzzle.claimed?'宝箱で ▼ 星の裏道へ　右の土管で ▼ 出口へ':'光の印を3つで宝箱が開くよ。出口の土管で ▼'):RS.lintDetour&&RS.lintDetourOpen&&!S.owned.includes('lintPin')?'リントの光る足場で、上のバッジへ':RUN_TIPS[curNode.id];
   setRunLabel('stageInfo',status);
   setRunLabel('stageSkill',ability);
   setRunLabel('stageAssist',helper);
@@ -2621,7 +2781,10 @@ function skillUI() {
   $('skipRun').hidden=!teaching;
   $('stageSkill').hidden=teaching&&!kind;
   pointAt(hint?.[0]||'');
-  setRunLabel('runTip',hint?hint[1]:tip);
+  const beat=Math.floor((P1.x/T-RS.finale)/8);
+  const finishHint=!inRoom&&RS.beats?.[beat]&&mode==='run'
+    ? '終盤 '+(beat+1)+'/'+RS.beats.length+'　'+({P:'土管の手前で高くジャンプ',G:'ビットの弧に沿って穴を越えよう',B:'橋は崩れる前に渡り切ろう',H:'段差を登り、着地先を確認'})[RS.beats[beat]]:'';
+  setRunLabel('runTip',hint?hint[1]:finishHint||tip);
   const label=kind ? kind+(boosted()?'＋':'')+' ×'+RS.ammo : '技';
   const sub=!kind?(orbs?'オーブ':'なし'):cooling?RS.cool.toFixed(1)+'秒':RS.borrow>0?Math.ceil(RS.borrow)+'秒':'技';
   setRunLabel('bSkill',label+'\n'+sub);
@@ -2830,7 +2993,7 @@ function updateBridges(p,dt) {
   for(const h of RS.pits) {
     if(!h.bridge || h.saved) continue;
     if(!h.timer && p.onGround && p.y+p.h===GROUND*T && p.x+p.w>h.left*T && p.x<h.right*T) {
-      h.timer=.95; beep(170,.1,'square',.04,90);
+      h.timer=Math.max((h.right-h.left)*T/F().spd+.1,.95-S.loop*.07); beep(170,.1,'square',.04,90);
     }
     if(h.timer>0 && (h.timer-=dt)<=0) {
       G[GROUND].fill(0,h.left,h.right); h.bridge=false;
@@ -3084,7 +3247,7 @@ function updateRun(dt) {
   S.hunger = Math.max(0, S.hunger - .12 * dt); S.energy = Math.max(Math.min(S.energy, 1), S.energy - .02 * dt);
   if (!inRoom && curNode.th==="ruins") updateBridges(p,dt);
   if (!inRoom && updateRoute(p)) return;
-  if (inRoom) updateRoomPuzzle(p); else forage(p,prevY);
+  if(RS.night)tickNight(p,dt);else if (inRoom) updateRoomPuzzle(p); else forage(p,prevY);
   joinLintAtBoss(p);
   updateLintDetour(p);
   tickVolcanoVent(p,dt);
@@ -3402,6 +3565,14 @@ function drawRun(dt) {
     } else if (v === 5) {
       rect(x, y, T, T, '#ffb020'); rect(x, y, T, 1, '#fff2a0'); rect(x, y + T - 1, T, 1, '#a06010'); rect(x, y, 1, T, '#fff2a0'); rect(x + T - 1, y, 1, T, '#a06010');
       Q_BMP.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === '#') rect(x + 5 + i - 0, y + 4 + j, 1, 1, '#7a3a00'); }));
+    } else if(v===2&&!inRoom&&['plains','forest','ruins','boss','gate'].includes(curNode.th)){
+      const warm=curNode.th==='plains'||curNode.th==='forest';
+      rect(x,y,16,16,warm?'#462b37':'#14162d');
+      for(const [dx,dy,w] of [[0,0,15],[0,8,7],[8,8,7]]){
+        rect(x+dx,y+dy,w,7,warm?'#c75937':th.bk);
+        rect(x+dx,y+dy,w,1,warm?'#ffbe61':th.ac);
+        rect(x+dx,y+dy+1,1,4,warm?'#ed8c48':th.ac);
+      }
     } else { rect(x, y, T, T, th.bk); rect(x, y, T, 1, th.ac); rect(x, y + T - 1, T, 1, th.ac); rect(x, y, 1, T, th.ac); rect(x + T - 1, y, 1, T, th.ac); alpha(.6, () => { rect(x + 5, y + 5, 6, 6, th.ac); }); rect(x + 7, y + 7, 2, 2, th.bk); }
   }
   for (const pp of pipes) { const bx = pp.c * T - cam + 16, by = pp.r * T - 8 - Math.abs(Math.sin(t * 4)) * 3; if (bx > -20 && bx < VW + 20) { rect(bx - 3, by, 6, 2, '#fff'); rect(bx - 2, by + 2, 4, 2, '#fff'); rect(bx - 1, by + 4, 2, 2, '#fff'); } }
@@ -3411,7 +3582,7 @@ function drawRun(dt) {
   drawStarRush();
   for (const b of bolts) { rect(b.x - cam, b.y, b.w, b.h, '#ffe14d'); rect(b.x - cam + 1, b.y + 1, b.w - 2, 1, '#fff'); }
   for (const it of items) drawItem(it, cam);
-  if(inRoom) drawRoomPuzzle(); else { drawHarvest(); drawSkills(); }
+  if(RS.night)drawNight();else if(inRoom) drawRoomPuzzle(); else { drawHarvest(); drawSkills(); }
   drawStarBoxCue();
   drawVolcanoVent();
   drawStatTrail();
@@ -3434,14 +3605,63 @@ function drawRun(dt) {
   if (RS.fade>0) alpha(RS.fade/.32,()=>rect(0,0,VW,VH,"#06061c"));
 }
 function digitalBG(th) {
+  if(RS.night){
+    for(let i=0;i<8;i++)rect(0,i*16,VW,16,['#0b0c32','#151246','#211950','#312065','#512987','#78409b','#ba6298','#f69191'][i]);
+    const moon=204-cam*.15;
+    for(let j=-15;j<=15;j++){
+      const w=Math.round(Math.sqrt(225-j*j));rect(moon-w,44+j,2*w,1,'#fff0b4');
+    }
+    for(let i=0;i<42;i++){
+      const x=((i*83-cam*.25)%270+270)%270,y=5+i*17%90;
+      rect(x,y,1,1,'#fff');if(i%6===0){rect(x-2,y,5,1,'#ebb9ff');rect(x,y-2,1,5,'#fff')}
+    }
+    for(let i=0;i<12;i++)drawImg(landmarks[curNode.id],i*48-cam*.4,91+Math.sin(i*4)*9,4);
+    return;
+  }
   if (!inRoom) {
+    if(['plains','sky','ocean','forest'].includes(curNode.th)){
+      // 地平線と雲を別々の速さで流す。
+      const colors={
+        plains:['#2161ad','#347dc9','#499cdb','#69bee3','#8adaca'],
+        sky:['#3254b6','#5277cf','#809ee6','#afc4ea','#ffeaca'],
+        ocean:['#3541a2','#674caa','#a45ca9','#ed8a94','#ffbf89'],
+        forest:['#0a3442','#115045','#136858','#328262','#74b878']
+      }[curNode.th];
+      colors.forEach((color,i)=>rect(0,i*26,VW,26,color));
+      const sx=198-cam*.035;
+      for(let j=-13;j<=13;j++){
+        const w=Math.round(Math.sqrt(169-j*j));
+        rect(sx-w,48+j,w*2,1,j<6?'#fff8ce':'#ffdb8b');
+      }
+      for(let i=0;i<6;i++){
+        const x=((i*73-cam*.16-t*1.7)%410+410)%410-58,y=30+(i*31)%47;
+        alpha(.76,()=>{
+          rect(x,y,49,6,'#c5e1f7');rect(x+4,y-4,36,7,'#fff4df');
+          rect(x+12,y-10,13,7,'#fff4df');rect(x+23,y-7,10,7,'#fff4df');
+          rect(x+3,y+6,36,2,'#a8cce8');
+        });
+      }
+    }
     for (let i = 0; i < 4; i++) { const x = ((i * 120 - cam * .45) % 480 + 480) % 480 - 60, h = 22 + (i * 11) % 14; alpha(.5, () => { for (let j = 0; j < h; j += 2) { const hw = Math.round(Math.sqrt(1 - (j / h) ** 2) * 40); rect(x - hw + 40, 128 - h + j, hw * 2, 2, th.far); } }); }
     for (let i = 0; i < 5; i++) { const x = ((i * 100 + 30 - cam * .28) % 400 + 400) % 400 - 50, y = 14 + (i * 17) % 34; alpha(.22, () => { rect(x, y + 4, 34, 6, th.ac); rect(x + 6, y, 20, 4, th.ac); rect(x + 10, y + 10, 12, 2, th.ac); }); }
     for (let i = 0; i < 7; i++) { const x = ((i * 70 + 12 - cam * .8) % 490 + 490) % 490 - 30; alpha(.55, () => { rect(x, 122, 18, 6, th.gt); rect(x + 3, 118, 12, 4, th.gt); rect(x + 6, 115, 6, 3, th.gt); }); }
   }
-  alpha(.1, () => { for (let x = -(Math.floor(cam * .5) % 16); x < VW; x += 16) rect(x, 0, 1, 128, th.ac); for (let y = 8; y < 128; y += 16) rect(0, y, VW, 1, th.ac); });
+  if(!inRoom){
+    for(let i=0;i<5;i++){
+      const x=((i*103-cam*.52)%515+515)%515-54;
+      const scale=3+i%3;
+      alpha(.55,()=>drawImg(landmarks[curNode.id],x,126-scale*9,scale));
+    }
+    if(curNode.th==='ocean'){
+      for(let j=0;j<4;j++){
+        rect(0,103+j*6,VW,7,['#2157a1','#174c97','#143975','#122f5c'][j]);
+        for(let i=0;i<10;i++)rect(((i*38+j*23-cam*.63+Math.sin(t+j)*6)%380+380)%380,103+j*6,6+i%8,1,'#7de5fc');
+      }
+    }
+  }
+  alpha(.07, () => { for (let x = -(Math.floor(cam * .5) % 16); x < VW; x += 16) rect(x, 0, 1, 128, th.ac); for (let y = 8; y < 128; y += 16) rect(0, y, VW, 1, th.ac); });
   ctx.save(); ctx.font = 'bold 7px monospace'; ctx.fillStyle = th.ac;
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < (curNode.th==='plains'?3:12); i++) {
     const x = ((i * 37 + 5 - cam * .22) % 272 + 272) % 272 - 8, y0 = (t * (16 + i % 4 * 7) + i * 29) % 150 - 10;
     for (let j = 0; j < 4; j++) { ctx.globalAlpha = .5 - j * .12; ctx.fillText(((Math.floor(t * 2 + i * 3 + j)) % 3) ? '1' : '0', x, y0 - j * 7); }
   }
@@ -3540,6 +3760,7 @@ function drawCare(dt) {
     const lift=happy?[13,16,12,6,10][S.family]*Math.abs(Math.sin(phase)):0;
     const wiggle=happy?[5,0,3,8,0][S.family]*Math.sin(phase*2):0;
     drawImg(petSprite(), cx-40+wiggle,22-bob-lift+(S.sleeping?4:0),5,Math.cos(t*.7)<0&&!S.sleeping);
+    drawNightHat(cx+wiggle,23-bob-lift+(S.sleeping?4:0),4);
     if (equipped('lintPin')) drawLintPin(cx+9+wiggle,75-bob-lift+(S.sleeping?4:0),2);
     if(happy) for(let j=0;j<7;j++){
       const x=cx+Math.cos(j*4+phase*.25)*49,y=44+Math.sin(j*4+phase*.25)*30;
