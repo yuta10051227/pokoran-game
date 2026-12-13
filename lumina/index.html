@@ -79,7 +79,10 @@ small,.small{color:var(--quiet);font-size:12px;font-weight:600;line-height:1.65}
 #meters button{pointer-events:auto;min-width:44px;min-height:44px}
 #meters .big{font:900 19px monospace}.red{color:#ff876d!important}
 #meters .progress{margin:4px 0 0}
-#hint{position:absolute;pointer-events:none;top:75px;left:50%;transform:translateX(-50%);max-width:95%;white-space:nowrap;font-size:12px}
+#hint{position:absolute;pointer-events:none;top:83px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);text-align:center;font-size:12px}
+#air .airNumbers{display:flex;justify-content:space-between;align-items:baseline;gap:4px;font-size:12px;white-space:nowrap}
+#air .airNumbers b{font:900 15px monospace}
+#air .airBuffer{font-size:10px;white-space:nowrap;color:var(--quiet)}
 #deck{display:none;padding:10px 16px 15px;flex:none;background:#0c2032;touch-action:none;border-top:2px solid var(--edge)}
 .playing #deck{display:block}
 #deck .btn{font-size:15px;min-height:53px}
@@ -90,9 +93,22 @@ small,.small{color:var(--quiet);font-size:12px;font-weight:600;line-height:1.65}
 #modal{background:#04101cd9;position:absolute;inset:0;z-index:5;display:grid;place-items:center;padding:18px}
 #modal[hidden]{display:none}
 #modal .frame{width:100%;max-height:90dvh;overflow:auto;padding:20px}
+#modal .frame:has(.lootCard){padding:14px;gap:8px}
 @media(max-width:355px){.pad,.startArea{padding:10px}.tile{font-size:10px}.frame{padding:10px}.startArea{gap:9px}.btn{padding:8px}.small,small{font-size:11px}}
 @media(max-height:720px){.startArea{gap:8px}.hero{height:230px}.title{padding-top:5px}.stats{padding:6px 0}.startArea .frame{padding:8px}.startArea .face{width:40px;height:40px}}
 
+.workTabs button[aria-pressed="true"]{border-color:var(--sea);background:#123e43}
+.gearCompare{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+.gearCompare b{display:block;font:900 18px/1.4 monospace}
+.fitCard{border-left:3px solid var(--sea)}
+.fitCard .btn{width:100%;min-height:44px}
+.prereq{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px}
+.prereq .face{width:29px;height:29px}
+.dailyLine{display:grid;grid-template-columns:1fr auto;gap:7px;align-items:center}
+.dailyLine .btn{min-width:70px}
+.lootCard{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.lootCard .tile{padding:5px;font-size:11px;text-align:center;min-width:0}
+.lootCard .face{width:34px;height:34px}
 #bench{background:repeating-linear-gradient(0deg,#112d40,#112d40 3px,#0c2839 3px,#0c2839 6px);border-radius:8px;width:90px;height:90px}
 .rig{background:linear-gradient(115deg,#19455b,#0e2234);border-color:#397386}
 #scan:not(:disabled).lock{background:#73ffd8;box-shadow:inset 0 -3px #1caa8d,0 0 18px #61ffce55}
@@ -462,10 +478,10 @@ const zones=['光る胞子の森','月晶の大洞窟','ほむらの地底湖','
 const names=['ハウサギ','しずく翡翠','トモシクラゲ','花角の白鹿','ホシヒトデ','月の紫晶','ニジバネ','水晶の長竜','ヒナビ','紅の黒曜石','ヨウガンガニ','朝焼けの鳥','星粒の妖精','環星石','ワノフクロウ','天の白クジラ'];
 const lore=['葉のような耳で空の音を聴く。','夜明けの露が何百年もかけて固まった。','傘の斑点が光ると胞子が風に乗る。','角に咲いた花が森の春を告げる。','五つの腕で結晶の壁を渡る。','光にかざすと月の満ち欠けが見える。','光を織って羽に模様を作る。','長い尾が洞窟の天井を星空に変える。','小さな足跡は灰の上で朝まで光る。','冷えても芯には赤い熱が残る。','溶けた岩をすくって巣を築く。','夜明けのたびに羽が生まれ変わる。','一粒の光を大切に運んでいる。','ひとりでに宙に浮かぶ不思議な石。','遺跡の文字を読める最後の番人。','背中に失われた星座を宿す。'];
 const rank=id=>[1,1,2,3][id%4],price=id=>[8,10,14,28][id%4]*2**Math.floor(id/4)*(id%4===3&&s.lab[5]?1.5:1);
-const makeSave=()=>({v:1,cash:0,gear:[0,0,0,0,0],lab:[0,0,0,0,0,0],dex:Array(16).fill(0),stock:Array(16).fill(0),best:0,trips:0,zone:0,pal:0,linked:false,trust:{},tasks:0,sound:true,story:false});
+const makeSave=()=>({v:1,cash:0,gear:[0,0,0,0,0],lab:[0,0,0,0,0,0],dex:Array(16).fill(0),stock:Array(16).fill(0),best:0,trips:0,zone:0,pal:0,linked:false,trust:{},tasks:0,sound:true,story:false,modules:[],fitted:null,daily:null});
 let s=makeSave(),stored=true,friend=null;
 try{Object.assign(s,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch{stored=false}
-let audioCtx,screen='base',time=0,chosen=0,run=null,paused=false,noteTimer,hero,view=0;
+let audioCtx,screen='base',time=0,chosen=0,run=null,paused=false,noteTimer,hero,view=0,workshopTab='gear',reportCatch=null;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(s));stored=true}catch{stored=false}}
 function readFriend(){
   try{
@@ -521,14 +537,30 @@ const button=(action,txt,cls='',off=false)=>'<button class="btn '+cls+'" data-a=
 const cash=n=>'<span class="coin"></span> '+n;
 const total=a=>a.reduce((x,y)=>x+y,0), count=()=>s.dex.filter(Boolean).length;
 const trust=()=>s.trust[s.pal]||0, palName=id=>id===-1?friend.name:names[id];
-const capacity=()=>3+s.gear[0],battery=()=>44+8*s.gear[1],reach=()=>34+6*s.gear[2]+(trust()>=8?5:0);
-const speed=()=>86+13*s.gear[3],limit=()=>[100,200,300,400,400,400][s.gear[4]];
+const modules=[
+  {id:'reserve',name:'予備電池',mineral:1,amount:1,cost:25,effect:'活動時間 +5秒',stat:1,bonus:5},
+  {id:'lens',name:'集光レンズ',mineral:1,amount:2,cost:40,effect:'採集半径 +1.3m',stat:2,bonus:8},
+  {id:'fin',name:'流線フィン',mineral:5,amount:2,cost:90,effect:'移動速度 +2m/s',stat:3,bonus:12},
+  {id:'insulate',name:'絶縁シールド',mineral:9,amount:2,cost:150,effect:'放電の損失 −1秒（最低1秒）'}
+];
+function activeModule(){
+  return modules.find(m=>m.id===s.fitted&&s.modules.includes(m.id));
+}
+function gearValue(i,level=s.gear[i]){
+  const m=activeModule(), bonus=m?.stat===i?m.bonus:0;
+  return [3+level,44+8*level,34+6*level+(trust()>=8?5:0),86+13*level,Math.min(400,100*(level+1))][i]+bonus;
+}
+const capacity=()=>gearValue(0),battery=()=>gearValue(1),reach=()=>gearValue(2);
+const speed=()=>gearValue(3),limit=()=>[100,200,300,400,400,400][s.gear[4]];
 const maxZone=()=>Math.min(s.gear[4],3,Math.floor(s.best/100));
 const gearTitle=['カーゴ','動力セル','採集リング','スラスター','耐圧フレーム'];
 const gearHelp=['積載枠が1つ増える','活動時間が8秒延びる','採集半径が1m広がる','移動速度が上がる','次の層まで降下できる'];
 const research=['発光レーダー','帰還ブースト','保護カプセル','絶縁コート','共鳴発電','星の観測器'];
 const labHelp=['未発見の標本を矢印で案内','自動帰還の速度が1.5倍','電池切れでも高価な1個を保護','放電の損失を3秒から1秒に軽減','共鳴時に回復する電池が4秒から9秒に','希少な生物の売値が50%アップ'];
-const gearVal=(i,l)=>[3+l+'枠',44+8*l+'秒',((34+6*l)/6).toFixed(1)+'m',((86+13*l)/6).toFixed(1)+'m/s',Math.min(400,100*(l+1))+'m'][i];
+const gearVal=(i,l)=>{
+  const value=gearValue(i,l);
+  return i===2?(value/6).toFixed(1)+'m':i===3?(value/6).toFixed(1)+'m/s':value+['枠','秒','','','m'][i];
+};
 const gearCost=(i,l)=>i===4?[32,135,390][l]:[18,65,180,460,1100][l];
 const labCost=[3,6,10,6,9,12], points=()=>count()+Math.floor(s.best/40)+s.tasks*2-total(s.lab.map((v,i)=>v*labCost[i]));
 function heading(sub,title,desc=''){return '<div><div class="code">'+sub+'</div><h2>'+title+'</h2><small>'+desc+'</small></div>'}
@@ -546,6 +578,27 @@ const goals=[
  ['深度300mから帰還',()=>s.best>=300,180],['白クジラを記録',()=>s.dex[15],320],
  ['最深部400mから帰還',()=>s.best>=400,500],['図鑑を全16種類埋める',()=>count()===16,800]
 ];
+const dailyJobs=[
+  {label:'標本を6個持ち帰る',max:6,reward:16},
+  {label:'2回、収穫を持ち帰る',max:2,reward:18},
+  {label:'共鳴した珍種を持ち帰る',max:1,reward:24}
+];
+function todayBoard(){
+  const now=new Date();
+  const date=[now.getFullYear(),now.getMonth()+1,now.getDate()].join('/');
+  if(s.daily?.date!==date)s.daily={date,progress:[0,0,0],claimed:[false,false,false]};
+  return s.daily;
+}
+function progressBoard(kept){
+  const d=todayBoard(),inc=[kept.length,1,Number(kept.some(id=>rank(id)===3))];
+  dailyJobs.forEach((j,i)=>{d.progress[i]=Math.min(j.max,d.progress[i]+inc[i])});
+}
+function dailyPanel(){
+  const d=todayBoard();
+  return '<section class="frame stack"><h3>今日の探査依頼</h3>'+dailyJobs.map((j,i)=>
+    '<div class="dailyLine"><div><b>'+j.label+'</b><small>　'+d.progress[i]+'/'+j.max+'</small><div class="progress"><i style="width:'+(100*d.progress[i]/j.max)+'%"></i></div></div>'+
+    button('daily:'+i,d.claimed[i]?'受取済':'+ '+j.reward+' C','teal',d.claimed[i]||d.progress[i]<j.max)+'</div>').join('')+'</section>';
+}
 function quest(){
   const q=goals[s.tasks];
   if(!q)return '<div class="frame goldText">星の記録者　全調査達成！</div>';
@@ -556,15 +609,35 @@ function base(){
   return '<div class="hero"><canvas id="hero"></canvas><div class="title"><div class="code">PLANET 07　/　FIELD LOG</div><h1>ルミナ採集記</h1></div><div class="zoneName spread"><button aria-label="前の層" data-a="prev">‹</button><div><span class="code">0'+(z+1)+'　/　'+z*100+' – '+(z+1)*100+' m</span><strong>'+zones[z]+'</strong></div><button aria-label="次の層" data-a="next">›</button></div></div>'+
   '<div class="startArea"><div class="stats"><div>最深帰還<b>'+s.best+'m</b></div><div>活動時間<b>'+battery()+'s</b></div><div>積載枠<b>'+capacity()+'</b></div></div>'+
   '<button class="primary" data-a="go">探査に出る　▶</button>'+
-  '<button class="frame row" style="text-align:left" data-a="pets">'+face(s.pal)+'<div class="grow"><div class="code">PARTNER　/　なつき '+trust()+'</div><h3>'+palName(s.pal)+'</h3></div><small>交代　›</small></button>'+quest()+
+  '<div class="pair">'+button('gear','装備を確認')+button('store','標本倉庫'+(haulValue()?'　'+haulValue()+' C':''))+'</div>'+
+  '<button class="frame row" style="text-align:left" data-a="pets">'+face(s.pal)+'<div class="grow"><div class="code">PARTNER　/　なつき '+trust()+'</div><h3>'+palName(s.pal)+'</h3></div><small>交代　›</small></button>'+quest()+dailyPanel()+
   (!stored?'<small class="red">このブラウザでは記録を保存できません。</small>':'')+'</div>'
+}
+function moduleCards(){
+  return '<small>鉱石と資金で製作し、追加装備を1つ選ぶ。基地でいつでも交換できるよ。</small>'+modules.map((m,i)=>{
+    const owned=s.modules.includes(m.id), equipped=s.fitted===m.id;
+    const available=s.stock[m.mineral]||0;
+    return '<div class="frame stack '+(equipped?'fitCard':'')+'"><div class="spread"><h3>'+m.name+'</h3>'+
+      (equipped?'<span class="badge">装着中</span>':owned?'<span class="badge">製作済</span>':'')+'</div><b class="tealText">'+m.effect+'</b>'+
+      (owned?button((equipped?'unfit:':'fit:')+i,equipped?'外す':'装着する','teal'):
+       '<div class="prereq">'+face(m.mineral)+'<span>'+names[m.mineral]+' '+available+'/'+m.amount+'</span><span class="goldText">'+m.cost+' C</span></div>'+
+       button('craft:'+i,'製作する','gold',available<m.amount||s.cash<m.cost))+'</div>';
+  }).join('');
 }
 function gearPage(){
   const n=total(s.gear),next=[1,6,12,18,23].find(x=>n<x);
-  return '<div class="frame row rig"><canvas width="90" height="90" id="bench"></canvas><div class="grow">'+heading('WORKSHOP　/　+'+n,'探査機の装備',next?'あと'+(next-n)+'回の強化で機体の姿が変わるよ。':'最終形態・星環の探査機')+'</div></div>'+gearTitle.map((title,i)=>{
-    const n=s.gear[i],cost=gearCost(i,n);
-    return '<div class="frame"><div class="spread"><h3>'+title+'</h3><span class="badge">Lv.'+(n+1)+'</span></div><small>'+gearHelp[i]+'</small><div class="spread space"><b>'+gearVal(i,n)+(cost?' → <span class="tealText">'+gearVal(i,n+1)+'</span>':'')+'</b>'+button('up:'+i,cost?'強化　'+cash(cost):'最大','gold',!cost||s.cash<cost)+'</div></div>'
-  }).join('')+button('store','倉庫へ　売却する');
+  const fitted=activeModule();
+  return '<div class="frame row rig"><canvas width="90" height="90" id="bench"></canvas><div class="grow">'+
+    heading('WORKSHOP','探査機の工房',next?'あと'+(next-n)+'回の強化で外装が変わるよ。':'最終形態・星環の探査機')+
+    '<div class="code">'+(fitted?fitted.name+' 装着中':'追加装備の枠 0 / 1')+'</div></div></div>'+
+    '<div class="pair workTabs"><button class="btn" data-a="work:0" aria-pressed="'+(workshopTab==='gear')+'">性能を強化</button><button class="btn" data-a="work:1" aria-pressed="'+(workshopTab==='modules')+'">追加装備を製作</button></div>'+
+    (workshopTab==='modules'?moduleCards():gearTitle.map((title,i)=>{
+      const level=s.gear[i],cost=gearCost(i,level);
+      return '<div class="frame stack"><div class="spread"><h3>'+title+'</h3><span class="badge">Lv.'+(level+1)+'</span></div>'+
+        '<div class="gearCompare"><div><small>現在</small><b>'+gearVal(i,level)+'</b></div>'+
+        (cost?'<span aria-hidden="true">›</span><div><small>強化後</small><b class="tealText">'+gearVal(i,level+1)+'</b></div>':'')+'</div>'+
+        '<small>'+gearHelp[i]+'</small>'+button('up:'+i,cost?'強化　'+cost+' C':'最大','gold',!cost||s.cash<cost)+'</div>';
+    }).join(''))+button('store','標本倉庫へ');
 }
 function labPage(){
   return heading('LAB　/　研究値 '+points(),'調査研究','新しく1種を記録・深度40mごとに各1、依頼達成で2獲得。')+
@@ -589,8 +662,22 @@ function book(){
 const value=items=>total(items.map(price));
 const haulValue=()=>total(s.stock.map((n,i)=>n*price(i)));
 function inventory(){
- return heading('CARGO　/　'+total(s.stock)+' 点','標本倉庫','売却しても図鑑・ペットは残るよ。')+
- (haulValue()?button('sell','まとめて売る　'+cash(haulValue()),'primary')+s.stock.map((n,i)=>n?'<div class="frame row">'+face(i)+'<div class="grow"><h3>'+names[i]+' ×'+n+'</h3><small>単価 '+price(i)+'</small></div>'+button('sell:'+i,'売る '+cash(price(i)*n))+'</div>':'').join(''):'<div class="frame stack"><p>今は空っぽ。探査で手に入れた標本はここに届くよ。</p>'+button('base','基地へ戻る')+'</div>')+button('gear','装備を強化する　›')
+ const lifeIncome=s.stock.reduce((sum,n,id)=>sum+(id%4!==1?n*price(id):0),0);
+ const hasMinerals=s.stock.some((n,id)=>id%4===1&&n>0);
+ const list=mineral=>s.stock.map((n,i)=>{
+   if(!n||(i%4===1)!==mineral)return '';
+   const uses=mineral?modules.filter(m=>m.mineral===i&&!s.modules.includes(m.id)).map(m=>m.name):[];
+   return '<div class="frame row">'+face(i)+'<div class="grow"><h3>'+names[i]+' ×'+n+'</h3><small>単価 '+price(i)+' C</small>'+
+    (uses.length?'<div class="small tealText">材料　'+uses.join('・')+'</div>':'')+
+    '</div>'+button('sell:'+i,'売る '+cash(price(i)*n))+'</div>';
+ }).join('');
+ return heading('CARGO　/　'+total(s.stock)+' 点','標本倉庫','売却後も図鑑とペットの記録は残るよ。')+
+   (lifeIncome?button('sellLife','生物をまとめて売る　'+lifeIncome+' C','gold'):'')+
+   (hasMinerals?button('sellAllAsk','鉱石も含めて全売却　'+haulValue()+' C'):'')+
+   (lifeIncome?'<h3>生物</h3>'+list(false):'')+
+   (hasMinerals?'<h3>製作に使える鉱石</h3>'+list(true):'')+
+   (!haulValue()?'<div class="frame stack"><p>今は空っぽ。持ち帰った標本がここに届くよ。</p>'+button('base','基地へ戻る')+'</div>':'')+
+   button('gear','装備を強化する　›');
 }
 function render(next=screen,keep=false){
   const y=$('page').scrollTop;
@@ -623,9 +710,42 @@ function act(action){
  if(a==='abort'){finish(false,true);return}
  if(a==='done'){closePop();return render()}
  if(a==='again')return begin();
- if(a==='sellBase'){closePop();sell();render('gear');return}
+ if(a==='sellCatch'){
+   if(!reportCatch)return;
+   let income=0;
+   for(const id of reportCatch){
+     if(id%4===1||!s.stock[id])continue;
+     s.stock[id]--;income+=price(id);
+   }
+   reportCatch=null;s.cash+=income;save();closePop();workshopTab='gear';render('gear');
+   notice('今回の生物を売却　+'+income+' C');return;
+ }
+ if(a==='reportCraft'){closePop();reportCatch=null;workshopTab='modules';render('gear');return}
+ if(a==='work'){workshopTab=i===1?'modules':'gear';return render('gear')}
+ if(a==='sellLife'){sell(undefined,true);render('store',true);return}
+ if(a==='sellAllAsk'){
+   popup(heading('標本倉庫','鉱石も売却しますか？','製作に使える鉱石を含む全標本を売却します。')+
+     button('sellAllConfirm','全売却　'+haulValue()+' C','gold')+button('cancel','戻る'));
+   return;
+ }
+ if(a==='sellAllConfirm'){closePop();sell();render('store',true);return}
  if(a==='sell'){sell(i);render('store',true);return}
- if(a==='claim'){
+ if(a==='daily'){
+   const d=todayBoard(),job=dailyJobs[i];
+   if(!job||d.claimed[i]||d.progress[i]<job.max)return;
+   d.claimed[i]=true;s.cash+=job.reward;notice('探査依頼の報酬　+'+job.reward+' C');
+ }else if(a==='craft'||a==='fit'||a==='unfit'){
+   if(run)return;
+   const m=modules[i];
+   if(!m)return;
+   const owned=s.modules.includes(m.id);
+   if(a==='craft'){
+     if(owned||(s.stock[m.mineral]||0)<m.amount||s.cash<m.cost)return;
+     s.stock[m.mineral]-=m.amount;s.cash-=m.cost;s.modules.push(m.id);
+     notice(m.name+' を製作');
+   }else if(!owned)return;
+   s.fitted=a==='unfit'?null:m.id;
+ }else if(a==='claim'){
    const q=goals[s.tasks];if(!q||!q[1]())return;
    s.cash+=q[2];s.tasks++;notice('依頼達成！　+'+q[2]+'　研究値 +2')
  }else if(a==='up'){
@@ -642,9 +762,12 @@ function act(action){
  else if(a==='spec'){chosen=i;return render('book')}
  save();render(screen,true)
 }
-function sell(id){
+function sell(id,onlyLife=false){
  let amount=0;
- s.stock.forEach((n,k)=>{if(!Number.isInteger(id)||id===k){amount+=n*price(k);s.stock[k]=0}});
+ s.stock.forEach((n,k)=>{
+   if(onlyLife&&k%4===1)return;
+   if(!Number.isInteger(id)||id===k){amount+=n*price(k);s.stock[k]=0}
+ });
  s.cash+=amount;save();notice('売却　+'+amount);sound(650,1470,.25)
 }
 $('shell').addEventListener('click',e=>{
@@ -676,6 +799,7 @@ function resize(){
   world.width=360;world.height=Math.max(280,Math.round(360*world.clientHeight/Math.max(1,world.clientWidth)));ctx.imageSmoothingEnabled=false
 }
 function begin(){
+  reportCatch=null;
   closePop();$('toast').className='';$('shell').classList.add('playing');
   hero=null;paused=false;arrows={};pad=null;resize();
   const z=s.zone;
@@ -773,7 +897,7 @@ function tick(dt){
   for(const v of r.vents){
     v.tx=v.x+Math.sin(r.t*1.4+v.phase)*62;
     if(!r.back&&!r.heat&&Math.hypot(r.x-v.tx,r.y-v.y)<23){
-      r.heat=1.6;const loss=s.lab[3]?1:3;r.air=Math.max(0,r.air-loss);r.flash=.32;sound(190,56,.25);signal('放電に接触！ 電池 −'+loss+'秒');
+      r.heat=1.6;const loss=Math.max(1,(s.lab[3]?1:3)-Number(activeModule()?.id==='insulate'));r.air=Math.max(0,r.air-loss);r.flash=.32;sound(190,56,.25);signal('放電に接触！ 電池 −'+loss+'秒');
     }
   }
   let best=reach()+9;r.target=null;r.guide=null;
@@ -796,7 +920,11 @@ function tick(dt){
   const secs=returnTime(),warn=r.air<=secs+5;
   if(warn&&!r.alert)sound(800,230,.42);r.alert=warn;
   $('depth').innerHTML='<b class="big">'+Math.floor(r.y/6)+'m</b>';
-  $('air').innerHTML='<div class="spread '+(warn?'red':'')+'"><small>電池</small>'+Math.ceil(r.air)+'秒　帰還 '+secs+'秒</div><div class="progress"><i style="width:'+clamp(r.air/battery()*100,0,100)+'%;background:'+(warn?'#ff776a':'#63fedb')+'"></i></div>';
+  const buffer=Math.floor(r.air-secs), remaining=Math.max(0,Math.ceil(r.air));
+  const margin=buffer<0?'帰還に '+(-buffer)+' 秒不足':'帰還後の余裕 約'+buffer+' 秒';
+  $('air').innerHTML='<div class="airNumbers '+(warn?'red':'')+'"><b>電池 '+remaining+'秒</b><span>帰還 '+secs+'秒</span></div>'+
+    '<div class="progress"><i style="width:'+clamp(r.air/battery()*100,0,100)+'%;background:'+(warn?'#ff776a':'#63fedb')+'"></i></div>'+
+    '<div class="airBuffer '+(warn?'red':'')+'">'+margin+'</div>';
   const full=r.bag.length===capacity(),swap=canExchange(r,r.target||(r.grace>0?r.last:null));
   const pending=full&&!r.exchanged&&r.nodes.find(q=>!q.got&&rank(q.id)===3&&r.scanned.has(q.id>>2));
   $('hint').textContent=r.back?'基地へ帰還中　あと約'+secs+'秒':warn?'電池残量に注意！ 今すぐ帰還':r.until>r.t?r.hint:swap?'共鳴した珍種と交換できる！':pending?'満杯でも珍種と1回だけ交換できるよ':full?'積載いっぱい！ 帰還して売却しよう':r.target?names[r.target.id]+'　採集できるよ':r.y>=limit()*6-2?limit()<400?'耐圧限界！ 基地でフレームを強化':'最深部に到達！ 持ち帰ろう':r.t<4?'下へドラッグして降下しよう':zones[Math.min(3,Math.floor(r.y/600))]+'　赤い放電に注意';
@@ -860,17 +988,23 @@ function finish(success,abort=false){
   const fresh=[...new Set(kept.filter(i=>!s.dex[i]))];
   const first=success&&kept.length&&s.tasks===0;
   if(first){s.tasks++;s.cash+=goals[0][2]}
-  if(success){s.best=Math.max(s.best,depth);if(kept.length){s.trips++;s.trust[s.pal]=trust()+1}}
+  if(success){s.best=Math.max(s.best,depth);if(kept.length){s.trips++;s.trust[s.pal]=trust()+1;progressBoard(kept)}}
+  reportCatch=kept.slice();
+  const cargoMinerals=kept.filter(id=>id%4===1).length;
+  const lifeValue=value(kept.filter(id=>id%4!==1));
+  const distinct=[...new Set(kept)];
   for(const i of kept){s.stock[i]++;s.dex[i]++}
   save();run=null;pad=null;arrows={};paused=false;
   $('shell').classList.remove('playing');render('base');sound(success?390:270,success?1050:80,.45);
   popup(heading('REPORT　/　'+depth+' m',success?'基地へ帰還！':abort?'探査を中断':'電池切れで救出',success?(kept.length?palName(s.pal)+' のなつき +1':'今回は空のまま帰還したよ'):abort?'今回の荷物は置いてきたよ。':'持ち帰れたのは保護した標本だけ。')+
-  (kept.length?'<div class="grid">'+kept.map(i=>'<div class="tile">'+face(i)+names[i]+'</div>').join('')+'</div>':'')+
+  (kept.length?'<div class="lootCard">'+distinct.map(i=>'<div class="tile">'+face(i)+names[i]+' ×'+kept.filter(id=>id===i).length+'</div>').join('')+'</div>':'')+
+  (cargoMinerals?'<small>鉱石 '+cargoMinerals+'個を倉庫へ。工房で追加装備の材料にできるよ。</small>':'')+
   (first?'<p class="goldText">初帰還の依頼達成！　+12 C　研究値 +2</p>':'')+
   (fresh.length?'<p class="tealText">新発見 '+fresh.length+'種　図鑑 '+count()+'/16</p>':'')+
   (prev<maxZone()?'<p>新しいゲートが開いた！</p>':'')+
-  (haulValue()?button('sellBase','倉庫を全売却 → 装備　+'+haulValue(),'gold'):'')+
-  button('done','基地に戻る')+button('again','もう一度探査'))
+  (lifeValue?button('sellCatch','今回の生物を売る　+'+lifeValue+' C','gold'):'')+
+  (cargoMinerals?button('reportCraft','鉱石を残して工房へ','teal'):'')+
+  '<div class="pair">'+button('done','基地に戻る')+button('again','もう一度探査')+'</div>')
 }
 function pause(){
   if(!run||paused)return;paused=true;pad=null;arrows={};
