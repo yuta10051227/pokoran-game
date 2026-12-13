@@ -121,6 +121,7 @@ button.sm2{padding:8px 10px!important;font-size:12px!important;border-radius:6px
 #run .dp button{width:min(17vw,74px);height:min(17vw,74px)}
 #run .dp #bD{width:min(13vw,58px);height:min(13vw,58px)}
 #run .dp #bJ{width:min(23vw,106px);height:min(23vw,106px);font-size:min(3.7vw,17px)}
+#run .dp #bD.kickReady{background:#ffcf44;color:#2d1922;box-shadow:0 0 0 3px #fff5ab}
 #run .dp #bSkill{padding:0;font-size:12px;white-space:pre;line-height:1.18;border-color:var(--element,#18161c)}
 #bSkill:disabled{color:#aba497}
 .gold .chip{background:#382539;color:#ffe49a;border:3px double #ffc342}
@@ -912,39 +913,91 @@ function awardItems(nd) {
 }
 // こだまの塔。クリア時の周回加算前に、この旅の番人を記録する。
 const KEEPERS=[
-  {name:'ガラドン',friend:'トモリ',sign:'王冠',
+  {name:'ガラドン',hp:3,friend:'トモリ',sign:'王冠',
    tale:'風見灯に返事を届けたあと、王冠の殻「ガラドン」から出られなくなっていた。'},
-  {name:'モリガメ',friend:'ネム',sign:'双葉',call:'背中の森で、小さな芽が震えてる。',
+  {name:'モリガメ',hp:4,friend:'ネム',sign:'双葉',call:'背中の森で、小さな芽が震えてる。',
    tale:'トモリの灯りを追って、ここまで種を運んだよ。君の足あとに植えてもいい？',again:'あの足あと、今は木かげでお昼寝できるよ。'},
-  {name:'アメクジラ',friend:'シズク',sign:'潮吹き',call:'雲の下で、雨つぶがひとつ。',
+  {name:'アメクジラ',hp:4,friend:'シズク',sign:'潮吹き',call:'雲の下で、雨つぶがひとつ。',
    tale:'ネムの種に雨をあげたくて、海を丸ごと飲んじゃった。ひとしずくでよかったんだね。',again:'今日は葉っぱ一枚ぶんの雨を持ってきたよ。'},
-  {name:'ヒノツノ',friend:'カガリ',sign:'二本角',call:'冷たい角の奥に、赤い火が見える。',
+  {name:'ヒノツノ',hp:5,stomps:3,friend:'カガリ',sign:'二本角',call:'冷たい角の奥に、赤い火が見える。',
    tale:'雨の夜、芽が凍えないように火を抱いてたの。ほら、もうつぼみが開きそう！',again:'寒い夜は、花びらの中で眠ると暖かいんだ。'},
-  {name:'ホシフクロウ',friend:'ヨイ',sign:'星の翼',call:'閉じた翼の下で、星が鳴ってる。',
+  {name:'ホシフクロウ',hp:6,friend:'ヨイ',sign:'星の翼',call:'閉じた翼の下で、星が鳴ってる。',
    tale:'みんなで咲かせた花の光を、星にしたよ。次のタマゴが夜でも道に迷わないように。',again:'あの星の下で、また小さな足音がしたよ。'}
 ];
 const keeperIndex=()=>S.loop%KEEPERS.length;
 const keeper=()=>KEEPERS[keeperIndex()];
-// 踏みつけ・スター・技で同じ留め具を外す。
+const towerHP=()=>Math.max(keeper().hp,S.loop>=KEEPERS.length?5:0);
+function towerHint(){
+  const n=keeper().stomps;
+  return n?'赤い印は'+n+'回踏もう。金の甲羅は▼でキック！':'頭を'+towerHP()+'回踏むか、金の甲羅を▼でキック！';
+}
+// 金の甲羅はボスの左右に交互に出現。近くで▼を押した時だけ蹴る。
+const GOLD_SHELL=mkSpr([
+  '....oooo....','..ooyhhhoo..','.oyhhyyhyyo.','.ohyyaayyyo.',
+  'oyyaahhaayyo','oyyahyyhayyo','oayaaaaaayyo','owwwwwwwwwwo',
+  '.oaaaaaaaao.','..oooooooo..'
+],{y:'#ffbc21',h:'#fff4a1',a:'#bb5720'});
+function shellSpot(e){return e.ball.right?e.maxX+24:e.minX-24}
+function kickReady(e){
+  return e.alive&&e.hp>e.guard&&!e.ball.vx&&Math.abs(P1.x+P1.w/2-shellSpot(e))<=21&&P1.onGround;
+}
+function kickGold(){
+  if(inRoom||curNode.th!=='boss')return false;
+  const e=enemies.find(o=>o.kind==='boss');
+  if(!e||!kickReady(e))return false;
+  const b=e.ball;
+  b.x=shellSpot(e);b.vx=b.right?-215:215;
+  P1.face=Math.sign(b.vx);
+  burst(b.x,GROUND*T-5,'#ffdc64',6);beep(390,.12,'square',.04,850);
+  skillUI();
+  return true;
+}
+function moveGold(e,dt){
+  const b=e.ball;
+  if(!b.vx)return;
+  b.x+=b.vx*dt;
+  if(b.x+6>=e.x&&b.x-6<=e.x+e.w){
+    b.vx=0;b.right=!b.right;
+    unsealHost(e,'shell');
+  }
+}
+function drawGold(e){
+  if(e.hp<=e.guard)return;
+  const b=e.ball,x=(b.vx?b.x:shellSpot(e))-cam,y=GROUND*T-10;
+  if(x < -6||x>VW+6){
+    if(!b.vx&&P1.x>e.minX-64&&P1.x<e.maxX+48){
+      const d=x<0?-1:1,edge=d<0?2:VW-4;
+      drawImg(GOLD_SHELL,edge-d*10-6,y-15,1);
+      for(let i=0;i<3;i++)rect(edge-d*i*2,y-11-i,2,2+2*i,'#ffdc64');
+    }
+    return;
+  }
+  if(b.vx){
+    const d=Math.sign(b.vx);
+    for(let i=1;i<=3;i++)rect(x-d*5*i-2,y+2*i,4,2,'#fff09c');
+  }else{
+    const ready=kickReady(e),c=ready?'#69ffbd':'#ffdb54',top=y-10+Math.round(Math.sin(t*6)*2);
+    for(let j=0;j<3;j++)rect(x-3+j,top+2*j,6-j*2,2,c);
+  }
+  drawImg(GOLD_SHELL,x-6,y,1,b.vx<0);
+}
 function tapShell(echo=false){
   beep(300,.1,'triangle',.08,360);
   if(echo)beep(300,.14,'triangle',.045,360,.32);
 }
 function unsealHost(e,how){
   if(!e.alive||e.hp<=0||RS.boss)return;
-  if(how!=='stomp'&&e.flash>0)return;
-  const skill=how==='skill';
-  if(skill){
-    if(RS.bossHits>=2)return;
-    RS.bossHits++;
-  }
-  e.hp--;e.flash=how==='star'?.6:.4;
+  const stomp=how==='stomp',skill=how==='skill';
+  if(!stomp && (e.hp<=e.guard || (how!=='shell'&&e.flash>0)))return;
+  if(stomp&&e.guard>0)e.guard--;
+  e.hp=Math.max(e.guard,e.hp-(how==='shell'?2:1));
+  e.flash=how==='star'?.6:.4;
   tapShell();
   const x=e.x+e.w/2;
   burst(x,e.y,'#ffcd57',9);
   ring(x,e.y,5,21,.4,'#8dfff1',.9);
   if(e.hp>0){
-    beep(e.hp===2?520:660,.09,'square',.04,880);
+    beep(380+75*(e.maxHP-e.hp),.09,'square',.04,880);
     skillUI();
     return;
   }
@@ -1912,7 +1965,8 @@ function genLevel(node) {
       if(enemies.length>=2)break;
       if(!nearGap(col) && !G[7][col-1] && !G[7][col] && !G[7][col+1] && !enemies.some(e=>Math.abs(e.x/T-col)<4)){
         const n=eList.length;
-        spawn(col,'spiky');
+        // 補充する敵がトゲだけの連続にならないようにする。
+        spawn(col,enemies.some(e=>e.kind==='spiky')?'walker':'spiky');
         enemies.push(eList[n]);
       }
     }
@@ -1934,7 +1988,15 @@ function genLevel(node) {
   addFinishRun(node,plan);
   /* ゴール手前の階段（高いほど高得点） */
   for (let i = 0; i < 4; i++) for (let j = 0; j <= i; j++) G[GROUND - 1 - j][LW - 15 + i] = 2;
-  if (boss) enemies.push({ kind: 'boss', x: (LW - 28) * T, y: GROUND * T - 16, w: 20, h: 16, vx: -(34+lap*5), vy: 0, alive: true, hp: 3, minX: (LW - 36) * T, maxX: (LW - 19) * T, flash: 0, st: 'walk', kick: 0 });
+  if (boss) {
+    // 生成された終盤の段差の先から、甲羅が走れる平地を使う。
+    let left=LW-38;
+    for(let c=left;c<LW-19;c++)if(solid(c,GROUND-1)||!solid(c,GROUND))left=c+1;
+    const minX=(left+2)*T,hp=towerHP();
+    enemies.push({kind:'boss',x:Math.max(minX,(LW-28)*T),y:GROUND*T-16,w:20,h:16,
+      vx:-(34+lap*5),vy:0,alive:true,hp,maxHP:hp,guard:keeper().stomps||0,
+      ball:{right:false,vx:0},minX,maxX:(LW-19)*T,flash:0,st:'walk',kick:0});
+  }
   placeLocal(node);
   flagX = poleX();
   placeCoinsInOpenSpace(LW - 9);
@@ -2080,7 +2142,7 @@ function pressDown() {
   if (mode !== 'run') return; const p = P1; if (!p.onGround) return;
   if(inRoom&&RS.night){leaveNight(false);return}
   if(inRoom&&RS.roomPuzzle?.claimed&&Math.abs(p.x+p.w/2-RS.roomPuzzle.chestX)<15){beginNight();return}
-  if (readStatSign(p)) return;
+  if (kickGold() || readStatSign(p)) return;
   const col = Math.floor((p.x + p.w / 2) / T), row = Math.floor((p.y + p.h + 1) / T);
   if (!G[row] || G[row][col] !== 6) return;
   const pp = pipes.find(q => (col === q.c || col === q.c + 1) && row === q.r); if (!pp) return;
@@ -2543,7 +2605,7 @@ const enemyGuide={
   flyer:'大きな耳と小さな翼。上下しながら飛び回る。',
   turret:'その場でじっと待ち、近づくと光の玉を飛ばす。',
   rush:'スターを取ると集まる。光っている間に体当たり！',
-  boss:'こだまの塔を守る王冠の殻。中からコトンと音がする。頭を3回踏もう。'
+  boss:'こだまの塔を守る王冠の殻。中からコトンと音がする。頭を踏むか、金の甲羅を▼で蹴ろう。'
 };
 let selectedFoe='nut';
 const towerKeys=KEEPERS.map((_,i)=>i?'boss'+i:'boss');
@@ -2558,7 +2620,7 @@ $('bestiary').onclick=()=>openPanel('敵キャラ図鑑',box=>{
     const i=towerKeys.indexOf(k),boss=KEEPERS[i];
     info.textContent=!boss?enemyGuide[k]:keeperKnown(i)
       ?(i?boss.friend+'「'+boss.tale+'」':'灯守トモリ。'+boss.tale)
-      :i?boss.sign+'が目印。'+boss.call+' 頭を3回踏もう。':enemyGuide.boss;
+      :i?boss.sign+'が目印。'+boss.call+(boss.stomps?' 赤い印は踏んで消そう。':' 金の甲羅は▼で蹴ろう。'):enemyGuide.boss;
   }
   const entries=[...Object.keys(enemyGuide),...towerKeys.slice(1,S.loop+1)];
   if(!entries.includes(selectedFoe))selectedFoe='nut';
@@ -2633,7 +2695,7 @@ const STAGE_GUIDE = [
   '赤い点滅のあと火柱。消えるのを待って進もう。敵を倒すと進化の手がかり。',
   '土管を足場に進む。ハテナ箱のスターを探そう。',
   '橋は乗ると崩れる。立ち止まらず向こう岸へ。',
-  'ボスを3回踏んで、右の旗へ！'
+  'ボスを倒して、右の旗へ！'
 ];
 function makeStageCard(node, favorite, bonus) {
   const {id,th}=node, theme=TH[th];
@@ -2647,7 +2709,7 @@ function makeStageCard(node, favorite, bonus) {
   const head=el('span','nodeHead');
   head.append(el('span','nodeNumber',stageNo(id)),el('span','nn',node.nm));
   const showLint=id===0 && S.loop===1 && S.bossWin>0;
-  const guide=id===0&&firstTrip()?'緑の？からリンゴを持ち帰れるよ。旗に触れたらクリア！':showLint?'リントの光る足場から上の寄り道へ。地上からも進める。':STAGE_GUIDE[id];
+  const guide=th==='boss'?towerHint():id===0&&firstTrip()?'緑の？からリンゴを持ち帰れるよ。旗に触れたらクリア！':showLint?'リントの光る足場から上の寄り道へ。地上からも進める。':STAGE_GUIDE[id];
   const goldKnown=S.found.includes(id+9);
   const food=(favorite?'★ 大好物　':'食材　')+foodName(id)+(goldKnown?' / '+foodName(id+9):' / 金の食材？');
   const hint=id===0&&firstTrip()?'リンゴは取れなくても進めるよ。':goldKnown?'金の箱を探すなら '+rareHint(id):'秘密のヒント　金の箱は'+rareHint(id);
@@ -3071,7 +3133,7 @@ function nativeSkill() {
   return F().n==='オメガ' ? ELEMENTS[(5-RS.ammo)%3] : F().element;
 }
 function initSkills() {
-  Object.assign(RS,{ammo:5,cool:0,borrow:0,shots:[],arcs:[],bossHits:0});
+  Object.assign(RS,{ammo:5,cool:0,borrow:0,shots:[],arcs:[]});
   const first=ELEMENTS.indexOf(nativeSkill());
   const depth=DEPTH[curNode.id];
   const orbFlags=depth===0 ? [] : RS.mainFlags.slice(0,depth<=2?1:2);
@@ -3093,7 +3155,7 @@ const RUN_TIPS = [
   '赤い点滅で火柱の予告。消えたら進める',
   '白いスターを取ったら体当たりで進もう',
   '崩れる橋では止まらず渡り切ろう',
-  '頭を3回踏もう！'
+  '頭を踏むか、金の甲羅を▼でキック！'
 ];
 function skillUI() {
   const btn=$('bSkill'), kind=currentSkill(), charged=RS.ammo>0, cooling=RS.cool>0;
@@ -3114,15 +3176,18 @@ function skillUI() {
   const teaching=mode==="run"&&guiding(), hint=teaching&&!inRoom?fieldGuide():null;
   $('skipRun').hidden=!teaching;
   const host=!inRoom&&curNode.th==='boss'&&enemies.find(e=>e.kind==='boss');
-  $('stageSkill').hidden=!kind&&(teaching||!!host&&P1.x>host.minX-32);
+  const inArena=host&&P1.x>host.minX-64;
+  $('stageSkill').hidden=!kind&&(teaching||!!inArena);
+  $('bD').classList.toggle('kickReady',!!host&&kickReady(host));
   pointAt(hint?.[0]||'');
   const beat=Math.floor((P1.x/T-RS.finale)/8);
   const finishHint=!inRoom&&RS.beats?.[beat]&&mode==='run'
     ? '終盤 '+(beat+1)+'/'+RS.beats.length+'　'+({P:'土管の手前で高くジャンプ',G:'ビットの弧に沿って穴を越えよう',B:'橋は崩れる前に渡り切ろう',H:'段差を登り、着地先を確認'})[RS.beats[beat]]:'';
   const towerTip=!inRoom&&curNode.th==='boss'&&RS.boss?'旗へ →':
     host&&RS.revisit?'右の旗へ →':
-    host&&P1.x>host.maxX?'← ボスは左！':
-    host&&P1.x>host.minX-32?keeper().name+'　あと'+host.hp+'回':'';
+    host&&kickReady(host)?'▼ キック！　金の甲羅で２ダメージ':
+    host&&P1.x>host.maxX+45?'← ボスは左！':
+    inArena?(host.guard?'赤い印はあと'+host.guard+'回踏もう！':keeper().name+'　残り '+host.hp):'';
   setRunLabel('runTip',hint?hint[1]:towerTip||finishHint||tip);
   const label=kind ? kind+(boosted()?'＋':'')+' ×'+RS.ammo : '技';
   const sub=!kind?(orbs?'オーブ':'なし'):cooling?RS.cool.toFixed(1)+'秒':RS.borrow>0?Math.ceil(RS.borrow)+'秒':'技';
@@ -3646,15 +3711,23 @@ function updateRun(dt) {
     } else if (k === 'shell' && e.st === 'slide') {
       e.x += e.vx * dt; const ax = e.vx > 0 ? e.x + e.w + 1 : e.x - 1, col = Math.floor(ax / T); if (solid(col, GROUND - 1)) e.vx = -e.vx;
       if (!solid(Math.floor((e.x + e.w / 2) / T), GROUND)) { e.y += 200 * dt; if (e.y > VH + 20) e.alive = false; }
-      for (const o of enemies) if (o !== e && o.alive && o.kind !== 'boss' && e.x < o.x + o.w && e.x + e.w > o.x && e.y < o.y + o.h && e.y + e.h > o.y) killEnemy(o, 'shell');
+      for (const o of enemies) if (o !== e && o.alive && e.x < o.x + o.w && e.x + e.w > o.x && e.y < o.y + o.h && e.y + e.h > o.y) {
+        if(o.kind==='boss'){e.alive=false;unsealHost(o,'shell');break}
+        killEnemy(o,'shell');
+      }
     } else if (k === 'boss') {
+      moveGold(e,dt);
+      if(!e.alive)continue;
       e.x += e.vx * dt; if (e.x < e.minX) { e.x = e.minX; e.vx = Math.abs(e.vx); } if (e.x + e.w > e.maxX) { e.x = e.maxX - e.w; e.vx = -Math.abs(e.vx); }
     }
     if (!e.alive) continue;
     if (p.x < e.x + e.w && p.x + p.w > e.x && p.y < e.y + e.h && p.y + p.h > e.y) {
       const stomp = p.vy > 0 && p.y + p.h - e.y < (k === 'boss' ? 12 : 9);
       if (p.star > 0) {                                   // スター：ふれた敵を倒す
-        if (k === 'boss') unsealHost(e,'star');
+        if (k === 'boss') {
+          if(stomp&&e.guard){p.vy=-170;unsealHost(e,'stomp')}
+          else unsealHost(e,'star');
+        }
         else killEnemy(e, 'star');
       } else if (k === 'shell' && e.st === 'still') {     // 甲羅を蹴とばす
         if (e.kick <= 0) { e.st = 'slide'; e.vx = (p.x + p.w / 2 < e.x + e.w / 2 ? 1 : -1) * 150; e.kick = .25; beep(420, .1, 'square', .05, 700); if (stomp) p.vy = -120; }
@@ -3733,7 +3806,7 @@ function clearStage() {
   if (bossRetreat()) {
     runResult.retryNode=nd;
     runResult.reward='拾った食材とビットは持ち帰ったよ。';
-    runResult.next=keeper().name+'を3回踏んでから旗へ！';
+    runResult.next=towerHint();
     save(); cloudSave();
     return;
   }
@@ -3851,7 +3924,7 @@ function drawEnemy(e, camX) {
   const kind=k==='shell'&&e.st!=='walk'?'closed':k;
   const phase=t+Math.abs(e.bx??0)*.013;
   const shy=(k==='mole'||k==='idol')&&Math.abs(P1.x-e.x)<46;
-  const spr=k==='boss'?SHELLS[keeperIndex()][e.hp][Number(phase%3.1<.13)]:shy&&k==='mole'?enemyFrames.mole[2]:enemyPose(kind,phase), sc=k==='boss'?2:1;
+  const spr=k==='boss'?SHELLS[keeperIndex()][Math.min(3,e.hp)][Number(phase%3.1<.13)]:shy&&k==='mole'?enemyFrames.mole[2]:enemyPose(kind,phase), sc=k==='boss'?2:1;
   const jump=k==='nut'&&e.ph%2<1.45?Math.abs(Math.sin(phase*10))*2:0;
   const lean=k==='charger'&&e.wind>0?Math.sin(phase*48):0;
   ctx.save();
@@ -3869,9 +3942,15 @@ function drawEnemy(e, camX) {
     rect(x-2,e.y-2,e.w+4,2,'#efffff');
   }
   if(k==='boss'){
-    // 頭上の金色の印は、踏むたびに右から消える。
-    for(let i=0;i<3;i++){
-      const left=x-1+i*8, lit=i<e.hp;
+    drawGold(e);
+    // 赤い下向きの印は踏みつけ専用。金色は全攻撃で減る。
+    for(let i=0;i<e.maxHP;i++){
+      const left=x+e.w/2-e.maxHP*4+1+i*8, lit=i<e.hp;
+      if(i<e.guard){
+        rect(left,e.y-25,6,6,'#ff544a');
+        rect(left+1,e.y-24,4,2,'#fff');rect(left+2,e.y-22,2,2,'#fff');
+        continue;
+      }
       rect(left,e.y-25,6,6,'#1b1130');
       rect(left+1,e.y-24,4,4,lit?'#ffbc24':'#504567');
       if(lit)rect(left+1,e.y-24,2,2,'#fff9bd');
