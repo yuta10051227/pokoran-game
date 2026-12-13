@@ -349,12 +349,12 @@ const COND = [
   'ピクセが「力」一番高い状態で、経験値 30 になると進化。',
   'ピクセが「速さ」一番高い状態で、経験値 30 になると進化。',
   'ピクセが「賢さ」一番高い状態で、経験値 30 になると進化。',
-  'ボルコが 経験値 100 で進化。お世話◎（仲良し・ご飯・元気が高め）だとこの姿に。',
-  'ボルコが 経験値 100 で進化。お世話が 足りないと、この姿に。',
-  'ヒュイが 経験値 100 で進化。お世話◎だとこの姿に。',
-  'ヒュイが 経験値 100 で進化。お世話が 足りないと、この姿に。',
-  'ノドルが 経験値 100 で進化。お世話◎だとこの姿に。',
-  'ノドルが 経験値 100 で進化。お世話が 足りないと、この姿に。',
+  'ボルコが 経験値 100 で進化。お世話◎ならこの姿も選べる。',
+  'ボルコが 経験値 100 で進化。通常はこの姿。お世話◎なら2つの姿から選べる。',
+  'ヒュイが 経験値 100 で進化。お世話◎ならこの姿も選べる。',
+  'ヒュイが 経験値 100 で進化。通常はこの姿。お世話◎なら2つの姿から選べる。',
+  'ノドルが 経験値 100 で進化。お世話◎ならこの姿も選べる。',
+  'ノドルが 経験値 100 で進化。通常はこの姿。お世話◎なら2つの姿から選べる。',
   'ブレイザ／ガルドスが 経験値 240＋力 ' + MAIN_ST + ' 以上で進化。',
   'ウィンガル／シャドウィが 経験値 240＋速さ ' + MAIN_ST + ' 以上で進化。',
   'クリスタン／ノイザーが 経験値 240＋賢さ ' + MAIN_ST + ' 以上で進化。',
@@ -364,7 +364,7 @@ const COND = [
   'クリスタンに「氷のかけら」を 使うと進化。',
   'シャドウィに「風の羽」を 使うと進化。',
   'ノドルに「日だまりのタネ」を 使うと進化。',
-  'ノイザー（お世話が 足りない 姿）に「闇のかけら」を 使うと進化。',
+  'ノイザーに「闇のかけら」を 使うと進化。',
 ];
 
 
@@ -447,6 +447,14 @@ const mkDef = () => ({ coins: 10, exp: 0, form: 0, str: 1, spd: 1, int: 1, hunge
   ver: 5, family:0, paint:{}, pantry:{}, found:[], recipes:[], trails:[], table:{}, supplies: {}, owned: [], outfit: [], retry: null, day0: '', lastDay: '', streak: 0, stamps: [], dexp: 0, mis: { d: '', p: {}, done: {}, all: false }, inv: {}, ach: [], kills: 0, noHit: 0, secret: 0, bossWin: 0, ultDay: 0 });
 let S;
 try { S = Object.assign(mkDef(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { S = mkDef(); }
+function keepMeals(table, other) {
+  if (!table?.day || table.day!==other?.day) return;
+  table.count=Math.max(table.count||0,other.count||0);
+  table.done=!!(table.done||other.done);
+}
+function syncMeals(){
+  try { keepMeals(S.table,JSON.parse(localStorage.getItem(KEY))?.table); } catch {}
+}
 function mergeSave(a, b) {
   const r = Object.assign(mkDef(), a), u = (x, y) => [...new Set([...(x || []), ...(y || [])])];
   r.owned = u(a.owned,b.owned);
@@ -462,7 +470,8 @@ function mergeSave(a, b) {
       r.sea.dex[id] = Math.max(a.sea?.dex?.[id]||0,b.sea?.dex?.[id]||0);
     }
   }
-  r.pantry={...recent.pantry}; r.table={...recent.table};
+  r.pantry={...recent.pantry}; r.table={...(recent.table?.day ? recent.table : a.table?.day ? a.table : b.table)};
+  keepMeals(r.table,a.table); keepMeals(r.table,b.table);
   r.found=u(a.found,b.found); r.recipes=u(a.recipes,b.recipes); r.trails=u(a.trails,b.trails); r.coins=recent.coins ?? r.coins;
   r.supplies={...recent.supplies}; r.outfit=[...(recent.outfit||[])]; r.retry=recent.retry||null;
   r.dex = u(a.dex, b.dex); r.ach = u(a.ach, b.ach); r.stamps = u(a.stamps, b.stamps);
@@ -475,7 +484,7 @@ function fixDex() {
   for(const id of [...(S.vis||[]),S.at]) if(id>=0&&!S.trails.includes(id)) S.trails.push(id);
    if (!Array.isArray(S.dex)) S.dex = [0]; if (!S.dex.includes(S.form)) S.dex.push(S.form); if (!S.dex.includes(0)) S.dex.push(0); }
 fixDex();
-function save() { S.ver=5; S.t = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+function save() { syncMeals(); S.ver=5; S.t = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 const score = s => (s.clears || 0) * 1000 + (s.loop || 0) * 100000 + (s.exp || 0);
 function decay(sec) {
   if (S.sleeping) { S.energy += sec * 1.5; S.hunger -= sec * 0.006; }
@@ -485,7 +494,13 @@ function decay(sec) {
   const avg = (S.hunger + S.energy + S.joy) / 3; S.care += (avg - S.care) * Math.min(1, sec * 0.01);
 }
 const awayH = S.t ? (Date.now() - S.t) / 3.6e6 : 0;
-if (S.t) decay(Math.min((Date.now() - S.t) / 1000, 3600) * 0.5);
+// 離席中は世話の評価を固定し、睡眠による回復だけ進める。
+function restAway(ms) {
+  if (!S.sleeping || ms<=0) return;
+  S.energy=Math.min(100,S.energy+ms*0.00075);
+  if(S.energy>=100) S.sleeping=false;
+}
+if(S.t) restAway(Date.now()-S.t);
 let DB = null, UID = null, cloudOK = false, lastCloud = '';
 (async () => {
   try {
@@ -564,12 +579,12 @@ const ACH = [
 ];
 function checkAch() { for (const a of ACH) if (!S.ach.includes(a.id) && a.t()) { S.ach.push(a.id); showMsg('🏅 称号「' + a.nm + '」ゲット！', 2600); } }
 const ITEMS = [
-  { id: 'seed', nm: '日だまりのタネ', ic: '🌱', hint: '原っぱの 秘密ルート（階段の先の 高い足場）に ある', from: 4, to: 19 },
+  { id: 'seed', nm: '日だまりのタネ', ic: '🌱', hint: '原っぱの 秘密ルートの高い足場で 緑の？を下から叩く', from: 4, to: 19 },
   { id: 'ice', nm: '氷のかけら', ic: '❄️', hint: 'サーキット洞窟を ノーダメージで クリア', from: 9, to: 17 },
   { id: 'wind', nm: '風の羽', ic: '🪶', hint: 'スカイタワーを 立ち止まらず 一気に走り抜けて クリア', from: 8, to: 18 },
   { id: 'fire', nm: '炎のコア', ic: '🔥', hint: 'ルート火山で 敵を 2体 倒して クリア', from: 5, to: 15 },
   { id: 'bolt', nm: '稲妻の玉', ic: '⚡', hint: 'ゲートウェイの ？ブロックから ⭐を ゲットして クリア', from: 7, to: 16 },
-  { id: 'dark', nm: '闇のかけら', ic: '🌑', hint: 'ホストタワーで ボスを 倒して ダメージ1回までで クリア（仲良し低めの ノイザーで）', from: 10, to: 20 },
+  { id: 'dark', nm: '闇のかけら', ic: '🌑', hint: 'ホストタワーで ボスを 倒して ダメージ1回までで クリア', from: 10, to: 20 },
 ];
 function awardItems(nd) {
   const got = [], add = id => { if (!S.inv[id]) { S.inv[id] = 1; got.push(ITEMS.find(i => i.id === id)); } };
@@ -785,14 +800,14 @@ function shop() {
 }
 $('aShop').onclick=shop;
 function useItem(it) {
-  if (S.form !== it.from || !S.inv[it.id]) return; S.inv[it.id] = 0; evoFrom = S.form; evoTo = it.to; evoT = EVO_T; mode = 'evolve'; document.body.classList.remove('paneling'); beep(300, 1.6, 'sawtooth', .04, 900);
+  if(mode==='panel' && S.form===it.from && S.inv[it.id]) beginEvolution(it.to,it.id);
 }
 $('aItem').onclick = () => openPanel('🎒 進化アイテム', b => {
   b.appendChild(el('div', 'note', 'ステージで手に入れて、対応する姿のときに「使う」と 特別進化！ 使わなくても OK。ヒントは いつでも見られるよ。'));
   ITEMS.forEach(it => {
     const own = !!S.inv[it.id], fr = FORMS[it.from], to = FORMS[it.to], row = el('div', 'irow'); row.appendChild(el('div', 'ic2', it.ic));
     const mid = el('div', 'mid'); mid.appendChild(el('b', null, it.nm + (own ? '' : '  （まだ）'))); mid.appendChild(el('div', 'sm', own ? '使える: ' + fr.n + ' → ' + to.n : 'ゲット: ' + it.hint)); row.appendChild(mid);
-    if (own) { const ok = S.form === it.from && (it.id !== 'dark' || S.care < 60), bt = el('button', 'act sm2', ok ? '使う' : S.form === it.from ? '仲良し高めはNG' : fr.n + 'で'); bt.disabled = !ok; bt.onclick = () => useItem(it); row.appendChild(bt); }
+    if (own) { const ok = S.form === it.from, bt = el('button', 'act sm2', ok ? '使う' : fr.n + 'で'); bt.disabled = !ok; bt.onclick = () => useItem(it); row.appendChild(bt); }
     b.appendChild(row);
   });
 });
@@ -843,7 +858,6 @@ function genLevel(node) {
       for (let i = 1; i <= 4; i++) coinsL.push({ x: (sc + i) * T + 8, y: (GROUND - i - 1) * T + 8, got: false });
       let kind = secKind, tc = -1; if (kind === 'warp') { tc = Math.min(endC - 6, sc + 14 + 14 + Math.floor(r() * 10)); if (tc < sc + 24) kind = 'bonus'; }
       pipes.push({ c: sc + 8, r: GROUND - 5, kind, tc }); warpC = tc;
-      if (node.th === 'plains' && !S.inv.seed) items.push({ type: 'evo', id: 'seed', x: (sc + 10) * T + 4, y: (GROUND - 4) * T - 8, w: 8, h: 8, vx: 0, vy: 0, life: 99999, onGround: false });
       c = sc + 14; continue;
     }
     const intro = c < 26, climax = c > endC * .68, sp = r(), pipeTh = ['plains', 'forest', 'ocean', 'gate', 'ruins'].includes(node.th);
@@ -909,7 +923,7 @@ function genLevel(node) {
   let bc = 14 + Math.floor(r() * 6);
   let firstQ = true;
   while (bc < LW - 24) { if (!(warpC > 0 && Math.abs(bc - warpC) < 4) && free(bc, 3, 7)) { if (r() < .5) { G[5][bc - 2] = 2; G[5][bc - 1] = 5; G[5][bc] = 2; G[5][bc + 1] = 5; G[5][bc + 2] = 2; for (let i = -2; i <= 2; i++) coinsL.push({ x: (bc + i) * T + 8, y: 3 * T + 8, got: false }); } else { G[5][bc - 1] = 2; G[5][bc] = 5; G[5][bc + 1] = 2; }
-      if (firstQ && node.th === 'gate') forced[5 + ',' + bc] = 'star'; firstQ = false; } bc += 16 + Math.floor(r() * 8); }
+      if (firstQ && node.th === 'gate') forced[5 + ',' + (G[5][bc]===5?bc:bc-1)] = 'star'; firstQ = false; } bc += 16 + Math.floor(r() * 8); }
   let hc = 24 + Math.floor(r() * 14), hn = 0;
   while (hc < LW - 26 && hn < 2) { if (free(hc, 2, 7) && !(warpC > 0 && Math.abs(hc - warpC) < 4)) { G[lv <= 1 ? 5 : 4][hc] = 3; hn++; } hc += 12 + Math.floor(r() * 12); }
   if (node.th === 'sky') {
@@ -1101,7 +1115,7 @@ function mealInfo(id) {
 let eating=null,kitchenPage=null;
 function serve(id) {
   rollDay();
-  const day=dailyDish(), m=mealInfo(id);
+  const day=dailyDish(); syncMeals(); const m=mealInfo(id);
   if(mode!=='panel'||!S.form||S.sleeping||day.count>=MEALS||m.need.some(k=>!stock(k))||(id<0&&S.coins<5)) return;
   if(id<0) S.coins-=5;
   for(const k of m.need) S.pantry[k]--;
@@ -1145,7 +1159,7 @@ function kitchen(page=0) {
     if(page===0) {
       const ids=foodArt.map((_,i)=>i).filter(stock);
       ids.sort((a,b)=>Number(b%9===wish)-Number(a%9===wish)).forEach(meal);
-      if(!ids.length) box.append(el('div','note','「食材」から探しに行こう。拾ったら途中で帰っても持ち帰れるよ。'));
+      if(!ids.length) box.append(el('div','note','葉っぱの？を下から叩こう。途中で帰っても持ち帰れるよ。'));
       meal(-1);
     } else if(page===1) {
       box.append(el('div','note','同じ土地の食材を2種類使うよ。作った料理には ✓ がつくよ。'));
@@ -1181,23 +1195,56 @@ $('aLumina').onclick = () => {
   }
   location.href = localFile ? '../lumina/index.html' : '../lumina/';
 };
-const rareHint=i=>['最初の中間旗の上','ゴール前の階段の上','2本目の中間旗の上'][i%3];
+const rareHint=i=>['最初の中間旗の近く','ゴール前の階段の上','2本目の中間旗の近く'][i%3];
+// 光る箱は通り抜けられる。地形やジャンプの軌道は変えず、下から頭が触れた時だけ開く。
 function initHarvest(i) {
-  const flags=RS.mainFlags, high=[flags[0],(LW-12)*T+8,flags[flags.length-1]][i%3];
-  RS.harvest=[{id:i,x:6*T+8,y:118},{id:i,x:(LW-17)*T+8,y:117},
-    {id:i+9,x:high,y:i%3===1?46:GROUND*T-31}];
+  RS.boxes=[];
+  function box(col,q,row=5){
+    let best=-1,score=Infinity;
+    for(let c=3;c<LW-9;c++){
+      if(!solid(c,row+3)||G[row][c]||G[row+1][c]||G[row+2][c]||G[row-1][c]) continue;
+      if(RS.boxes.some(b=>b.col===c&&b.row===row)) continue;
+      const cost=Math.abs(c-col)+(G[row+3][c]===8?4:0);
+      if(cost<score){score=cost;best=c}
+    }
+    if(best<0) throw Error('No box position');
+    Object.assign(q,{col:best,row,x:best*T+8,y:row*T+8});
+    RS.boxes.push(q); return q;
+  }
+  const stair=i%3===1;
+  RS.harvest=[box(6,{id:i}),box(LW-17,{id:i}),
+    box(stair?LW-12:Math.floor(RS.mainFlags[i%3===0?0:1]/T),{id:i+9},stair?1:5)];
+  if(curNode.th==='plains'&&!S.inv.seed) box(pipes[0].c+2,{seed:true},1);
+  for(const o of RS.orbs) box(Math.floor(o.x/T),o);
+  if(curNode.th==='gate'&&!Object.keys(forced).length) box(10,{star:true});
 }
-function forage(p) {
-  for(const q of RS.harvest) {
-    if(q.got||Math.abs(p.x+p.w/2-q.x)>p.w/2+5||p.y>q.y+6||p.y+p.h<q.y-6) continue;
-    q.got=true; showForage();
+function openBox(q) {
+  q.got=true; q.opened=t;
+  burst(q.x,q.y,'#ffd04e',6); beep(820,.12,'triangle',.06,1350);
+  if(q.kind){
+    RS.kind=q.kind; RS.boost=q.kind===nativeSkill(); RS.borrow=30;
+    showMsg(q.kind+(RS.boost?'の技を強化！':'の技を借りた！')+' 30秒',1000);
+    skillUI();
+  } else if(q.seed||q.star){
+    collectItem({x:q.x-4,y:q.y-4,type:q.seed?'evo':'star',id:'seed'});
+    if(q.seed) save();
+  } else {
+    showForage();
     const fresh=!S.found.includes(q.id);
     if(fresh) S.found.push(q.id);
     S.pantry[q.id]=stock(q.id)+1;
-    burst(q.x,q.y,'#ffd04e',6);beep(820,.12,'triangle',.06,1350);
     showMsg((fresh?'初発見！ ':'')+foodName(q.id)+' ×'+stock(q.id),1000);
     save();
   }
+}
+function forage(p,prevY) {
+  if(p.y>=prevY) return;
+  let hit=null;
+  for(const q of RS.boxes) {
+    if(q.got||prevY<q.y+8||p.y>q.y+8||Math.abs(p.x+p.w/2-q.x)>=p.w/2+8) continue;
+    if(!hit||Math.abs(p.x+p.w/2-q.x)<Math.abs(p.x+p.w/2-hit.x)) hit=q;
+  }
+  if(hit) openBox(hit);
 }
 function packView(zone,count,slots,hint) {
   $('zone').textContent=zone; $('capacity').textContent=count; $('clue').textContent=hint;
@@ -1211,13 +1258,29 @@ function showForage() {
   const loot=RS.harvest;
   packView(curNode.nm,'食材 '+loot.filter(q=>q.got).length+'/3',
     loot.map(q=>[foodURL[q.id],q.got?foodName(q.id):q.id>=9?'金の食材':foodName(q.id),!q.got]),
-    loot[2].got?'金の食材を発見！ 食卓で料理に使えるよ':'金の食材　'+rareHint(curNode.id));
+    loot[2].got?'金の食材を発見！ 食卓で料理に使えるよ':'金の？は'+rareHint(curNode.id)+'　下から叩こう');
 }
 function drawHarvest() {
-  for(const q of RS.harvest) if(!q.got) {
-    const x=q.x-cam,y=q.y+Math.sin(t*4)*1.5;
-    if(q.id>=9) {rect(x-8,y-3,16,1,'#fff4ac');rect(x,y-10,1,15,'#fff4ac');}
-    drawImg(foodArt[q.id],x-8,y-8,1);
+  for(const q of RS.boxes) {
+    const age=t-q.opened, y=q.y;
+    const x=Math.round(q.x-cam+(q.got&&q.row===1?20*Math.min(1,age*5):0));
+    if(x<-12||x>VW+12) continue;
+    if(q.got){
+      if(age>=.75) continue;
+      const top=Math.round((q.row===1?25:y-16)-(q.row===1?5:15)*Math.sin(Math.PI*age/.75));
+      if(q.kind) drawOrb(x,top+8,q.kind);
+      else if(q.seed) {
+        rect(x-1,top+6,2,9,'#83f380');rect(x-6,top+3,6,5,'#46d960');rect(x,top+1,6,5,'#abff75');
+      } else if(q.star) drawItem({type:'star',x:q.x-4,y:top+4,life:4},cam);
+      else drawImg(foodArt[q.id],x-8,top,1);
+      continue;
+    }
+    const gold=q.id>=9, color=q.kind?E_COL[q.kind]:q.star?'#fff':gold?'#ffd445':'#7af9ac';
+    rect(x-8,y-8,16,16,'#122345');rect(x-7,y-7,14,14,color);rect(x-6,y-6,12,12,'#243055');
+    Q_BMP.forEach((row,j)=>[...row].forEach((ch,k)=>{if(ch==='#')rect(x-3+k,y-4+j,1,1,color)}));
+    if(q.kind) rect(x-3,y+6,6,2,color);
+    else if(gold||q.star) {const a=Math.sin(t*6)>0?1:-1;rect(x+a*9-2,y-9,5,1,'#fff5aa');rect(x+a*9,y-11,1,5,'#fff5aa')}
+    else {rect(x-4,y-10,3,2,color);rect(x,y-11,3,3,color)}
   }
 }
 $('aPlay').onclick = () => {
@@ -1313,7 +1376,7 @@ function startRun(node,revisit=false) {
   }
   mode = 'run'; document.body.classList.remove('mapping'); document.body.classList.add('running'); $('msg').className = '';
   ui();
-  showMsg((revisit?'食材探し　':'WORLD ') + stageNo(node.id) + '\n' + TH[node.th].ic + ' ' + node.nm, 1900); if (tired()) setTimeout(() => { if(mode==='run') showMsg('疲れてる…ゆっくりしか 動けない', 2000); }, 1900);
+  showMsg((revisit?'食材探し　':'WORLD ') + stageNo(node.id) + '\n' + TH[node.th].ic + ' ' + node.nm+'　？を下から叩こう', 1900); if (tired()) setTimeout(() => { if(mode==='run') showMsg('疲れてる…ゆっくりしか 動けない', 2000); }, 1900);
 }
 let homecoming=0;
 function endRun() {
@@ -1370,11 +1433,33 @@ function nextForm() {
   return -1;
 }
 const EVO_T = 3.8;
+let evolutionItem=null;
+function beginEvolution(id,item=null) {
+  evolutionItem=item; evoFrom=S.form; evoTo=id; evoT=EVO_T; mode='evolve';
+  $('ppBack').style.display='';
+  document.body.classList.remove('paneling');
+  beep(300,1.6,'sawtooth',.04,900);
+}
 function checkEvolve() {
-  if (mode !== 'care') return; const n = nextForm();
-  if (n > 0) { evoFrom = S.form; evoTo = n; evoT = EVO_T; mode = 'evolve'; beep(300, 1.6, 'sawtooth', .04, 900); }
+  if (mode !== 'care') return;
+  const n=nextForm();
+  if(n<=0) return;
+  if(F().lv!==2 || S.care<55) return beginEvolution(n);
+  openPanel('大人の姿を選ぼう',b=>{
+    $('ppBack').style.display='none';
+    b.append(el('div','note','お世話◎！ 2つの姿から選べるよ。進化すると元の姿には戻れないよ。'));
+    for(const id of [n,n+1]){
+      const row=el('div','irow'), img=el('img'), mid=el('div','mid'), bt=el('button','act sm2','進化');
+      img.src=petSprite(id).toDataURL(); img.style.cssText='width:48px;height:48px;image-rendering:pixelated';
+      mid.append(el('b',null,FORMS[id].n),el('div','sm',FORMS[id].d));
+      bt.onclick=()=>{if(mode==='panel') beginEvolution(id)};
+      row.append(img,mid,bt); b.append(row);
+    }
+  });
 }
 function finishEvolve() {
+  if(evolutionItem) S.inv[evolutionItem]=0;
+  evolutionItem=null;
   const isNew = !S.dex.includes(evoTo); S.form = evoTo; fixDex(); mode = 'care'; if (F().lv >= 4 && !S.ultDay) S.ultDay = dayNum(); checkAch(); save(); cloudSave(); ui();
   for (let i = 0; i < 30; i++) parts.push({ x: 128, y: 70, vx: (Math.random() - .5) * 160, vy: (Math.random() - .8) * 120, life: .9, col: ['#5cf2ff', '#fff', '#ff7ac6', '#ffe14d'][i % 4] });
   showMsg('進化！ ' + familyName(evoFrom) + ' → ' + familyName(evoTo) + (QUOTE[S.form] ? '\n「' + QUOTE[S.form] + '」' : '') + (isNew ? '\nNEW! 図鑑に 見つけた' : ''), 5000); beep(880, .5, 'triangle', .08, 1320);
@@ -1400,7 +1485,7 @@ function moveY(p, dy) {
 function bump(r, c, hidden) {
   G[r][c] = 4; beep(500, .12, 'square', .06, 300);
   const x = c * T + 4, y = r * T - 8, fz = !inRoom && forced[r + ',' + c];
-  if (!hidden && !fz && Math.random() < .4) { S.coins += 2; addExp(1); burst(x + 4, y, '#5cf2ff', 8); showMsg('ビット +2', 700); return; }
+  if (!hidden && !fz && Math.random() < .4) { S.coins += 2; addExp(1); burst(x + 4, y, '#5cf2ff', 8); showMsg('ビット +2', 700); }
   const k = Math.random(); let type = 'orb' + ['S', 'V', 'I'][Math.floor(Math.random() * 3)];
   if (k < (hidden ? .3 : .08)) type = 'star'; else if (k < (hidden ? .45 : .35)) type = 'meat';
   if (fz) type = fz;
@@ -1438,7 +1523,7 @@ function skillUI() {
   const active=RS.flags.filter(x=>x<=RS.spawn+P1.w/2).length;
   const hint={炎:'炎・直進',氷:'氷・4秒凍結',電:'電気・2体に連鎖'};
   const power={炎:'炎・貫通',氷:'氷・大きな氷弾',電:'電気・広い範囲'};
-  const detail=inRoom?'ボーナス部屋':!RS.ammo?'技を使い切った':!kind?'オーブで技を借りよう':(boosted()?power:hint)[kind];
+  const detail=inRoom?'ボーナス部屋':!RS.ammo?'技を使い切った':!kind?'色つき？で技を借りよう':(boosted()?power:hint)[kind];
   $('stageInfo').textContent='中間旗 '+active+'/'+RS.flags.length+'　'+detail;
   const label=kind ? kind+(boosted()?'＋':'')+' ×'+RS.ammo : '技';
   btn.textContent=label+'\n'+(!kind?'オーブ':RS.cool>0?RS.cool.toFixed(1)+'秒':RS.borrow>0?Math.ceil(RS.borrow)+'秒':'技');
@@ -1477,11 +1562,6 @@ function useSkill() {
 function tickSkills(dt) {
   RS.cool=Math.max(0,RS.cool-dt); RS.borrow=Math.max(0,RS.borrow-dt);
   if(inRoom) return;
-  for(const o of RS.orbs) if(!o.got && Math.abs(P1.x+P1.w/2-o.x)<10 && P1.y<o.y+5 && P1.y+P1.h>o.y-5) {
-    o.got=true; RS.kind=o.kind; RS.boost=o.kind===nativeSkill(); RS.borrow=30;
-    showMsg(o.kind+(RS.boost?'の技を強化！':'の技を借りた！')+' 30秒',1000);
-    beep(620,.12,'triangle',.05,980); skillUI();
-  }
   if(RS.arcs.length) RS.arcs=RS.arcs.filter(a=>(a.life-=dt)>0);
   if(!RS.shots.length) return;
   RS.shots=RS.shots.filter(q=>{
@@ -1495,13 +1575,12 @@ function tickSkills(dt) {
     return true;
   });
 }
-function drawSkills() {
-  for(const o of RS.orbs) if(!o.got) {
-    const x=o.x-cam,y=o.y+Math.sin(t*4)*2;
+function drawOrb(x,y,kind) {
     rect(x-7,y-5,14,10,'#202133');rect(x-5,y-7,10,14,'#202133');
-    rect(x-6,y-4,12,8,E_COL[o.kind]);rect(x-4,y-6,8,12,E_COL[o.kind]);
-    ctx.save();ctx.fillStyle='#18162e';ctx.font='bold 9px sans-serif';ctx.textAlign='center';ctx.fillText(o.kind,x,y+3);ctx.restore();
-  }
+    rect(x-6,y-4,12,8,E_COL[kind]);rect(x-4,y-6,8,12,E_COL[kind]);
+    ctx.save();ctx.fillStyle='#18162e';ctx.font='bold 9px sans-serif';ctx.textAlign='center';ctx.fillText(kind,x,y+3);ctx.restore();
+}
+function drawSkills() {
   for(const q of RS.shots) {
     const r=q.kind==='氷'&&q.boost?7:4;
     rect(q.x-cam-r,q.y-r,r*2,r*2,E_COL[q.kind]); rect(q.x-cam-2,q.y-2,4,4,'white');
@@ -1662,13 +1741,13 @@ function updateRun(dt) {
   const p = P1, f = F(), sp = f.spd * (tired() ? .7 : 1) * (p.star > 0 ? 1.15 : 1), target = (keys.r - keys.l) * sp;
   p.vx += (target - p.vx) * Math.min(1, dt * 12); if (target) p.face = target > 0 ? 1 : -1;
   p.vy = Math.min(p.vy + 600 * dt, 320); if (has('glide') && keys.j && !p.onGround && p.vy > 45) p.vy = 45;
-  moveX(p, p.vx * dt); moveY(p, p.vy * dt);
+  const prevY=p.y; moveX(p, p.vx * dt); moveY(p, p.vy * dt);
   if (p.onGround) { p.coyote = .1; p.air2 = false; } else p.coyote -= dt;
   p.inv -= dt; if (p.star > 0) p.star -= dt; tleft = Math.max(0, tleft - dt);
   S.hunger = Math.max(0, S.hunger - .12 * dt); S.energy = Math.max(Math.min(S.energy, 1), S.energy - .02 * dt);
   if (!inRoom && curNode.th==="ruins") updateBridges(p,dt);
   if (!inRoom && updateRoute(p)) return;
-  if (!inRoom) forage(p);
+  if (!inRoom) forage(p,prevY);
   const rad = has('magnet') ? 26 : 9;
   for (const k of coinsL) {
     if (k.got) continue; const dx = k.x - (p.x + p.w / 2), dy = k.y - (p.y + p.h / 2);
@@ -2034,7 +2113,11 @@ function frame(now) {
   achT += dt; if (achT > 1.5) { achT = 0; if (mode === 'care') checkAch(); }
   requestAnimationFrame(frame);
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); cloudSave(); } else last = performance.now(); });
+let hiddenAt=0;
+document.addEventListener('visibilitychange', () => {
+  if(document.hidden){ hiddenAt=Date.now(); save(); cloudSave(); }
+  else { if(hiddenAt) restAway(Date.now()-hiddenAt); hiddenAt=0; syncMeals(); last=performance.now(); }
+});
 addEventListener('pagehide', () => { save(); cloudSave(); });
 const _lg = rollDay(); let _away = '';
 if (awayH >= 4 && S.form > 0) { const g = Math.min(24, Math.floor(awayH * 1.5)); S.coins += g; _away = '\n寝てる間に ◆' + g + 'こ 拾ってた'; }
