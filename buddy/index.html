@@ -594,7 +594,8 @@ const CATALOG=[
   ['retry','再挑戦券',35,'失敗後、回復して同じ面に挑むと前の旗から。','go'],
   ['mint','ミントカラー',65,'相棒の体をミント色に。','ball'],
   ['spark','夕焼けの残像',45,'走った後にオレンジ色が残る。','bit'],
-  ['frame','金の称号枠',55,'ステータスカードの称号を金色で囲む。','book']
+  ['frame','金の称号枠',55,'ステータスカードの称号を金色で囲む。','book'],
+  ['lintPin','リントの光バッジ',null,'2-1の寄り道で見つけた、相棒の胸に光るバッジ。','bit']
 ];
 const equipped=id=>S.outfit.includes(id);
 
@@ -760,7 +761,8 @@ function shop() {
   openPanel('ビットショップ　◆'+Math.floor(S.coins),box=>{
     CATALOG.forEach(([id,name,price,desc,icon],i)=>{
       const aid=i<3, own=S.owned.includes(id), count=S.supplies[id]||0;
-      if(i===0||i===3) box.append(el('div','note',aid?'お助け　条件を満たすと自動で1個使用':'見た目　購入すると装備。何度でも着せ替えOK'));
+      if(price===null && !own) return;
+      if(i===0||i===3) box.append(el('div','note',aid?'お助け　条件を満たすと自動で1個使用':'見た目　持っているアイテムは何度でも着せ替えOK'));
       const row=el('div','irow'), im=el('img'), mid=el('div','mid');
       im.src=ICURL[icon]; im.alt=''; im.style.cssText='width:24px;image-rendering:pixelated';
       mid.append(el('b',null,name+(aid?' ×'+count:'')),el('div','sm',desc));
@@ -1188,6 +1190,7 @@ function drawPlayer() {
   if (has('glide') && keys.j && !p.onGround && p.vy >= 40) lean = -.06 * p.face;
   if (p.onGround && sp > 25) bob = Math.abs(Math.sin(runT * 3)) * 2;
   ctx.save(); ctx.translate(Math.round(p.x + p.w / 2 - cam), Math.round(p.y + p.h - bob)); ctx.rotate(lean); ctx.scale(sq.x * (p.face < 0 ? -1 : 1), sq.y); ctx.drawImage(img, -8, -16);
+  if (equipped('lintPin')) drawLintPin(1,-6,1);
   if (p.star > 0) { ctx.globalAlpha = .3; ctx.fillStyle = '#ffe14d'; ctx.fillRect(-6, -14, 12, 14); } ctx.restore();
 }
 
@@ -1522,6 +1525,11 @@ function openMap() {
     b.querySelector('small').append(el('div','crop',(dailyDish().wish===id?'★ 大好物　':'')+foodName(id)+' / '+foodName(id+9)));
     b.onclick = () => startRun(n); box.appendChild(b);
   });
+  if (S.loop>=1 && S.bossWin>0 && (S.loop>1||S.at>=0) && !S.owned.includes('lintPin')) {
+    const replay=el('button','act','リントの寄り道を探しに行く');
+    replay.onclick=()=>startRun(MAP[0],true,true);
+    box.append(replay);
+  }
 }
 $('mapBack').onclick = () => { mode = 'care'; document.body.classList.remove('mapping'); ui(); };
 const LINT_SPR = mkSpr([
@@ -1535,6 +1543,52 @@ const LINT_SPR = mkSpr([
   '...oao....',
   '....o.....',
 ], {a:'#66e9c6',h:'#e3ffe8',b:'#2e8d94'});
+// 本道から跳び上がって使う片方向の足場。高さの差は1タイル。
+const LINT_STEPS = [
+  {x:82,width:30,y:112},
+  {x:106,width:30,y:96},
+  {x:130,width:42,y:80}
+];
+const LINT_PIN_X = 155;
+function drawLintPin(x,y,scale) {
+  rect(x+scale,y,3*scale,5*scale,'#24495c');
+  rect(x,y+scale,5*scale,3*scale,'#24495c');
+  rect(x+scale,y+scale,3*scale,3*scale,'#66e9c6');
+  rect(x+2*scale,y+scale,scale,2*scale,'#fff1a1');
+}
+function updateLintDetour(p) {
+  if (!RS.lintDetour || inRoom) return;
+  if (!RS.lintDetourOpen && p.x+p.w/2>=64) {
+    RS.lintDetourOpen=true;
+    for (const step of LINT_STEPS) ring(step.x+step.width/2,step.y,4,17,.55,'#77ffdf',.9);
+    beep(570,.20,'triangle',.07,1130);
+    showMsg('リントが光る足場を出した！ 上へ跳んでみよう',2000);
+  }
+  if (!RS.lintDetourOpen || S.owned.includes('lintPin')) return;
+  const feet=p.y+p.h;
+  if (feet>81 || feet<67 || Math.abs(p.x+p.w/2-LINT_PIN_X)>10) return;
+  S.owned.push('lintPin');
+  if (!equipped('lintPin')) S.outfit.push('lintPin');
+  save(); cloudSave();
+  burst(LINT_PIN_X,71,'#8fffdf',12); beep(740,.35,'triangle',.08,1480);
+  showMsg('リントの光バッジを発見！ ビットショップで着せ替えできるよ',2700);
+}
+function drawLintDetour() {
+  if (!RS.lintDetour || inRoom) return;
+  if (RS.lintDetourOpen) {
+    for (const step of LINT_STEPS) {
+      const x=step.x-cam;
+      rect(x,step.y,step.width,4,'#254963');
+      rect(x,step.y,step.width,1,'#a2fff0');
+      for (let i=3; i<step.width-2; i+=6) rect(x+i,step.y+2,3,1,'#62d7d6');
+    }
+  }
+  if (!S.owned.includes('lintPin')) {
+    const x=LINT_PIN_X-cam, y=65+Math.round(2*Math.sin(t*5));
+    drawLintPin(x-5,y-4,2);
+    rect(x+8,y-4,3,1,'#fff1a1');rect(x+9,y-5,1,3,'#fff1a1');
+  }
+}
 function drawLint() {
   if (!RS.helper || inRoom || P1.hidden || (mode !== 'run' && mode !== 'goal')) return;
   const x = Math.round(clamp(P1.x + P1.w/2 - P1.face*15 - cam, 6, VW-6));
@@ -1557,7 +1611,7 @@ function joinLintAtBoss(p) {
   skillUI();
 }
 
-function startRun(node,revisit=false) {
+function startRun(node,revisit=false,lintReplay=false) {
   if (S.energy <= 0 || S.sleeping) return;
   genLevel(node);
   const f = F(); P1 = { x: 24, y: GROUND * T - f.h, w: f.w, h: f.h, vx: 0, vy: 0, onGround: true, face: 1, coyote: 0, air2: false, inv: 0, jumping: false, star: 0, hidden: false };
@@ -1565,6 +1619,9 @@ function startRun(node,revisit=false) {
   RS = { hurt: 0, kills: 0, star: false, boss: false, used: 0, lim: LW * T / 42, tl0: tleft }; resetFx();
   RS.revisit=revisit;
   RS.helper = !revisit && S.loop >= 1 && S.bossWin > 0 ? {ready: true} : null;
+  const lintReplayAllowed=lintReplay && revisit && node.id===0 && S.loop>=1 && S.bossWin>0;
+  RS.lintDetour = lintReplayAllowed || Boolean(RS.helper && S.loop===1 && node.id===0);
+  if (lintReplayAllowed) RS.helper={ready:false};
   if(!S.trails.includes(node.id)) S.trails.push(node.id);
   initRoute(); initSkills(); initHarvest(node.id); showForage();
   const retry=S.retry;
@@ -1577,7 +1634,7 @@ function startRun(node,revisit=false) {
   }
   mode = 'run'; document.body.classList.remove('mapping'); document.body.classList.add('running'); $('msg').className = '';
   ui();
-  const openingTip = RS.helper ? 'リントが合流！ この面で一度守ってくれる' : '？を下から叩こう';
+  const openingTip = lintReplayAllowed ? 'リントについていこう' : RS.helper ? 'リントが合流！ この面で一度守ってくれる' : '？を下から叩こう';
   showMsg((revisit?'食材探し　':'WORLD ') + stageNo(node.id) + '\n' + TH[node.th].ic + ' ' + node.nm + '\n' + openingTip, 1900);
   if (tired()) setTimeout(() => { if(mode==='run') showMsg('疲れてる…ゆっくりしか 動けない', 2000); }, 1900);
 }
@@ -1705,6 +1762,7 @@ function moveX(p, dx) {
   for (let r = tp; r <= bt; r++) { if (dx > 0 && solid(rr, r)) { p.x = rr * T - p.w; p.vx = 0; break; } if (dx < 0 && solid(l, r)) { p.x = (l + 1) * T; p.vx = 0; break; } }
 }
 function moveY(p, dy) {
+  const previousFeet=p.y+p.h;
   p.y += dy; p.onGround = false; const l = Math.floor(p.x / T), rr = Math.floor((p.x + p.w - .01) / T), tp = Math.floor(p.y / T), bt = Math.floor((p.y + p.h - .01) / T);
   for (let c = l; c <= rr; c++) {
     if (dy > 0 && solid(c, bt)) { p.y = bt * T - p.h; p.vy = 0; p.onGround = true; break; }
@@ -1714,6 +1772,15 @@ function moveY(p, dy) {
       if (v === 5 && p === P1) bump(tp, c, false);
       if (solid(c, tp)) { p.y = (tp + 1) * T; p.vy = 0; break; }
     }
+  }
+  if (dy>0 && p===P1 && mode==='run' && !inRoom && RS.lintDetourOpen) {
+    let landing=Infinity;
+    for (const step of LINT_STEPS) {
+      if (p.x+p.w>step.x && p.x<step.x+step.width && previousFeet<=step.y && p.y+p.h>=step.y) {
+        landing=Math.min(landing,step.y);
+      }
+    }
+    if (Number.isFinite(landing)) { p.y=landing-p.h; p.onGround=true; p.vy=0; }
   }
 }
 function bump(r, c, hidden) {
@@ -2076,6 +2143,7 @@ function updateRun(dt) {
   if (!inRoom && updateRoute(p)) return;
   if (!inRoom) forage(p,prevY);
   joinLintAtBoss(p);
+  updateLintDetour(p);
   const rad = has('magnet') ? 26 : 9;
   for (const k of coinsL) {
     if (k.got) continue; const dx = k.x - (p.x + p.w / 2), dy = k.y - (p.y + p.h / 2);
@@ -2302,6 +2370,7 @@ function drawRun(dt) {
   for (const b of bolts) { rect(b.x - cam, b.y, b.w, b.h, '#ffe14d'); rect(b.x - cam + 1, b.y + 1, b.w - 2, 1, '#fff'); }
   for (const it of items) drawItem(it, cam);
   if(!inRoom) { drawHarvest(); drawSkills(); }
+  drawLintDetour();
   drawLint();
   if (!P1.hidden && (P1.inv <= 0 || Math.floor(t * 12) % 2 === 0 || P1.inv > 1.1)) drawPlayer();
   drawParts(dt, cam);
@@ -2412,6 +2481,7 @@ function drawCare(dt) {
     const lift=happy?[13,16,12,6,10][S.family]*Math.abs(Math.sin(phase)):0;
     const wiggle=happy?[5,0,3,8,0][S.family]*Math.sin(phase*2):0;
     drawImg(petSprite(), cx-40+wiggle,22-bob-lift+(S.sleeping?4:0),5,Math.cos(t*.7)<0&&!S.sleeping);
+    if (equipped('lintPin')) drawLintPin(cx+9+wiggle,75-bob-lift+(S.sleeping?4:0),2);
     if(happy) for(let j=0;j<7;j++){
       const x=cx+Math.cos(j*4+phase*.25)*49,y=44+Math.sin(j*4+phase*.25)*30;
       rect(x-2,y,5,1,'#ffe379');rect(x,y-2,1,5,'#fff');
