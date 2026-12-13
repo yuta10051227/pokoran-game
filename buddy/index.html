@@ -926,10 +926,86 @@ const KEEPERS=[
 ];
 const keeperIndex=()=>S.loop%KEEPERS.length;
 const keeper=()=>KEEPERS[keeperIndex()];
-const towerHP=()=>Math.max(keeper().hp,S.loop>=KEEPERS.length?5:0);
+const towerHP=()=>S.loop<5?keeper().hp:S.loop<10?6:7;
+// 塔の番人。予告に入った時点で方向と落下位置を固定する。
+const TOWER_MOVES=[
+  {kind:'dash',color:'#ffdd53',hint:'突進を跳び越そう'},
+  {kind:'jump',color:'#baff68',hint:'着地点をよけよう'},
+  {kind:'wave',color:'#58e8ff',hint:'波はジャンプでよけよう'},
+  {kind:'fire',color:'#ff8244',hint:'火の玉を跳び越そう'},
+  {kind:'star',color:'#ff9cff',hint:'星の印から離れよう'}
+];
+function newAttack(){
+  // 高周回も予告を半秒以上残す。初回の再会から二種類を交互に使う。
+  const rank=1-8/(8+S.loop),i=keeperIndex();
+  return {phase:'walk',left:.42,index:0,dir:-1,pace:34+37*rank,rank,
+    moves:S.loop<5?[i]:S.loop<10?[i,(i+1)%5]:[i,(i+1)%5,i,(i+3)%5]};
+}
+function patrol(e,dt){
+  e.x+=e.vx*dt;
+  if(e.x<=e.minX){e.x=e.minX;e.vx=Math.abs(e.vx)}
+  if(e.x>=e.maxX-e.w){e.x=e.maxX-e.w;e.vx=-Math.abs(e.vx)}
+}
+function restBoss(e){
+  const a=e.attack;
+  e.y=GROUND*T-e.h;e.vx=0;
+  a.phase='rest';a.left=.82-.37*a.rank;
+}
+function bossShot(kind,x,y,vx,vy){
+  bolts.push({bossMove:kind,x:x-4,y:y-4,w:8,h:8,vx,vy,life:2.2});
+}
+function tickBoss(e,p,dt){
+  const a=e.attack,px=p.x+p.w/2,dx=px-(e.x+e.w/2),floor=GROUND*T;
+  if(a.phase==='walk'){
+    patrol(e,dt);
+    if(RS.revisit||px<e.minX-52||px>e.maxX+50||Math.abs(dx)>126)return;
+    if(e.x-cam<2||e.x+e.w-cam>VW-2)return;
+    a.left-=dt;
+    if(a.left>0)return;
+    a.move=TOWER_MOVES[a.moves[a.index++%a.moves.length]];
+    a.dir=dx<0?-1:1;
+    a.phase='warn';a.left=a.wind=.94-.39*a.rank;
+    a.target=clamp(px-e.w/2,e.minX,e.maxX-e.w);
+    a.mark=clamp(px,e.minX-24,e.maxX+24);
+    e.vx=0;
+    beep(360,.09,'triangle',.045,560);
+    return;
+  }
+  a.left-=dt;
+  const kind=a.move.kind,d=a.dir,r=a.rank;
+  if(a.phase==='warn'){
+    if(a.left>0)return;
+    if(e.x-cam < -e.w || e.x-cam>VW){restBoss(e);return}
+    if(kind==='dash'){
+      a.phase='dash';a.left=.64;e.vx=d*(126+86*r);
+    }else if(kind==='jump'){
+      a.phase='jump';a.left=a.span=.84-.16*r;a.start=e.x;
+      e.vx=(a.target-e.x)/a.span;
+    }else{
+      const x=e.x+e.w/2;
+      if(kind==='wave'){
+        for(const dir of [-1,1])bossShot(kind,x+dir*10,floor-4,dir*(84+74*r),0);
+      }else if(kind==='fire'){
+        bossShot(kind,x+d*10,e.y+8,d*(104+78*r),0);
+      }else bossShot(kind,a.mark,17,0,128+94*r);
+      restBoss(e);
+    }
+    beep(kind==='jump'?290:560,.16,'triangle',.06,kind==='jump'?770:140);
+  }else if(a.phase==='dash'){
+    e.x=clamp(e.x+e.vx*dt,e.minX,e.maxX-e.w);
+    if(a.left<=0||e.x<=e.minX||e.x+e.w>=e.maxX)restBoss(e);
+  }else if(a.phase==='jump'){
+    const u=clamp(1-a.left/a.span,0,1);
+    e.x=a.start+(a.target-a.start)*u;
+    e.y=floor-e.h-4*u*(1-u)*(39+13*r);
+    if(a.left<=0){burst(e.x+10,floor-1,a.move.color,8);restBoss(e)}
+  }else if(a.phase==='rest'&&a.left<=0){
+    a.phase='walk';a.left=1.08-.68*r;e.vx=(dx<0?-1:1)*a.pace;
+  }
+}
 function towerHint(){
   const n=keeper().stomps;
-  return n?'赤い印は'+n+'回踏もう。金の甲羅は▼でキック！':'頭を'+towerHP()+'回踏むか、金の甲羅を▼でキック！';
+  return TOWER_MOVES[keeperIndex()].hint+'！ '+(n?'赤い印は'+n+'回踏もう。':'頭を'+towerHP()+'回踏むか、金の甲羅を▼でキック！');
 }
 // 金の甲羅はボスの左右に交互に出現。近くで▼を押した時だけ蹴る。
 const GOLD_SHELL=mkSpr([
@@ -956,7 +1032,8 @@ function moveGold(e,dt){
   const b=e.ball;
   if(!b.vx)return;
   b.x+=b.vx*dt;
-  if(b.x+6>=e.x&&b.x-6<=e.x+e.w){
+  if(b.x<e.minX-24||b.x>e.maxX+24){b.vx=0;b.right=!b.right;return}
+  if(b.x+6>=e.x&&b.x-6<=e.x+e.w&&e.y+e.h>GROUND*T-10){
     b.vx=0;b.right=!b.right;
     unsealHost(e,'shell');
   }
@@ -1002,6 +1079,7 @@ function unsealHost(e,how){
     return;
   }
   e.alive=false;
+  bolts=bolts.filter(b=>!b.bossMove);
   RS.boss=true;
   RS.firstOfGeneration=S.bossWin===S.generationBossStart;
   RS.release={x,y:e.y-9,at:t};
@@ -1908,7 +1986,8 @@ function genLevel(node) {
   const free = (cc, r0, r1) => { for (let rr = r0; rr <= r1; rr++) for (let x = cc - 4; x <= cc + 4; x++) if (!G[rr] || G[rr][x]) return false; return !nearGap(cc); };
   let bc = 14 + Math.floor(r() * 6);
   let firstQ = true;
-  while (bc < LW - 24) {
+  // 塔の戦闘区間では頭上を空け、どの形態でも踏めるようにする。
+  while (bc < LW - (boss ? 41 : 24)) {
     if (!(warpC > 0 && Math.abs(bc - warpC) < 4) && free(bc, 3, 7)) {
       const wide = r() < .5 || (firstQ && node.th==='plains');
       const left = bc - (wide ? 2 : 1);
@@ -1928,7 +2007,7 @@ function genLevel(node) {
     bc += 16 + Math.floor(r() * 8);
   }
   let hc = 24 + Math.floor(r() * 14), hn = 0;
-  while (hc < LW - 26 && hn < 2) { if (free(hc, 2, 7) && !(warpC > 0 && Math.abs(hc - warpC) < 4)) { G[lv <= 1 ? 5 : 4][hc] = 3; hn++; } hc += 12 + Math.floor(r() * 12); }
+  while (hc < LW - (boss ? 39 : 26) && hn < 2) { if (free(hc, 2, 7) && !(warpC > 0 && Math.abs(hc - warpC) < 4)) { G[lv <= 1 ? 5 : 4][hc] = 3; hn++; } hc += 12 + Math.floor(r() * 12); }
   if (node.th === 'sky') {
     // 雲の上面は通常の床と同じ高さ。秘密の階段とワープ出口を残す。
     G[GROUND+1].fill(0); G[GROUND].fill(7);
@@ -1992,9 +2071,9 @@ function genLevel(node) {
     // 生成された終盤の段差の先から、甲羅が走れる平地を使う。
     let left=LW-38;
     for(let c=left;c<LW-19;c++)if(solid(c,GROUND-1)||!solid(c,GROUND))left=c+1;
-    const minX=(left+2)*T,hp=towerHP();
+    const minX=(left+2)*T,hp=towerHP(),attack=newAttack();
     enemies.push({kind:'boss',x:Math.max(minX,(LW-28)*T),y:GROUND*T-16,w:20,h:16,
-      vx:-(34+lap*5),vy:0,alive:true,hp,maxHP:hp,guard:keeper().stomps||0,
+      vx:-attack.pace,vy:0,alive:true,hp,attack,maxHP:hp,guard:keeper().stomps||0,
       ball:{right:false,vx:0},minX,maxX:(LW-19)*T,flash:0,st:'walk',kick:0});
   }
   placeLocal(node);
@@ -3186,6 +3265,7 @@ function skillUI() {
   const towerTip=!inRoom&&curNode.th==='boss'&&RS.boss?'旗へ →':
     host&&RS.revisit?'右の旗へ →':
     host&&kickReady(host)?'▼ キック！　金の甲羅で２ダメージ':
+    host&&host.attack.phase==='warn'?host.attack.move.hint+'！':
     host&&P1.x>host.maxX+45?'← ボスは左！':
     inArena?(host.guard?'赤い印はあと'+host.guard+'回踏もう！':keeper().name+'　残り '+host.hp):'';
   setRunLabel('runTip',hint?hint[1]:towerTip||finishHint||tip);
@@ -3670,7 +3750,7 @@ function updateRun(dt) {
   tickSkills(dt);
   /* 敵のたま */
   for (let i = bolts.length - 1; i >= 0; i--) {
-    const b = bolts[i]; b.x += b.vx * dt; b.life -= dt; if (b.life <= 0 || solid(Math.floor(b.x / T), Math.floor(b.y / T))) { bolts.splice(i, 1); continue; }
+    const b = bolts[i]; b.x += b.vx * dt; if(b.vy)b.y+=b.vy*dt; b.life -= dt; if (b.life <= 0 || (b.bossMove&&b.y>=GROUND*T) || solid(Math.floor(b.x / T), Math.floor(b.y / T))) { bolts.splice(i, 1); continue; }
     if (p.x < b.x + b.w && p.x + p.w > b.x && p.y < b.y + b.h && p.y + p.h > b.y) { hurt(p); if (mode !== "run") return; bolts.splice(i, 1); }
   }
   /* 敵 */
@@ -3718,7 +3798,7 @@ function updateRun(dt) {
     } else if (k === 'boss') {
       moveGold(e,dt);
       if(!e.alive)continue;
-      e.x += e.vx * dt; if (e.x < e.minX) { e.x = e.minX; e.vx = Math.abs(e.vx); } if (e.x + e.w > e.maxX) { e.x = e.maxX - e.w; e.vx = -Math.abs(e.vx); }
+      tickBoss(e,p,dt);
     }
     if (!e.alive) continue;
     if (p.x < e.x + e.w && p.x + p.w > e.x && p.y < e.y + e.h && p.y + p.h > e.y) {
@@ -3919,17 +3999,63 @@ function drawItem(it, cam) {
   else if (it.type === 'meat') { rect(x + 1, y + 1, 6, 5, '#c8683a'); rect(x + 2, y + 2, 3, 2, '#ffb07a'); rect(x + 5, y + 5, 3, 2, '#fff'); rect(x + 7, y + 6, 1, 2, '#fff'); }
   else { const c = Math.floor(t * 12) % 2 ? '#ffe14d' : '#fff'; rect(x + 3, y, 2, 8, c); rect(x, y + 3, 8, 2, c); rect(x + 1, y + 1, 6, 6, c); }
 }
+function drawBossCue(e,x){
+  const a=e.attack,d=a.dir,c=x+e.w/2,y=e.y+5;
+  if(a.phase==='dash'){
+    for(let j=0;j<3;j++)rect(c-d*(15+j*3)-6,y+j*3,12,1,'#ffda59');
+  }
+  if(a.phase!=='warn')return;
+  const {kind,color}=a.move;
+  const pulse=Math.floor(t*9)%2?'#fff':color;
+  if(kind==='star'||kind==='jump'){
+    const mark=(kind==='star'?a.mark:a.target+e.w/2)-cam,fy=GROUND*T;
+    rect(mark-10,fy-2,20,2,color);
+    for(const side of [-1,1])rect(mark+side*9-1,fy-6,2,4,pulse);
+    if(kind==='star'){
+      for(let k=0;k<6;k++)rect(mark-1,28+k*15,2,4,color);
+      rect(mark-5,16,10,3,pulse);rect(mark-1,12,3,11,pulse);
+    }
+  }
+  if(kind==='fire'){
+    const size=2+Math.floor(4*(1-a.left/a.wind));
+    rect(c+d*9-size,y+3-size,size*2,size*2,'#ff5028');
+    rect(c+d*9-2,y+1,4,4,pulse);
+  }else if(kind==='wave'){
+    for(const side of [-1,1])for(let j=0;j<3;j++)rect(c+side*(16+4*j),GROUND*T-4-j*2,3,4+j*2,j===2?pulse:color);
+  }else if(kind==='dash'){
+    for(let j=-3;j<=3;j++)rect(c+d*(23-Math.abs(j)*2),y+2*j,3,2,pulse);
+  }
+}
+function drawBolt(b){
+  const x=b.x-cam,y=b.y;
+  if(!b.bossMove){rect(x,y,b.w,b.h,'#ffe14d');rect(x+1,y+1,b.w-2,1,'#fff');return}
+  const d=Math.sign(b.vx);
+  if(b.bossMove==='star'){
+    rect(x+3,y-8,2,9,'#b772ff');rect(x+1,y+1,6,6,'#ff85ec');
+    rect(x,y+3,8,2,'#fff');rect(x+3,y,2,8,'#fff');
+  }else if(b.bossMove==='wave'){
+    rect(x,y+2,8,6,'#3ba7ff');rect(x,y,8,3,'#94fbff');
+    rect(x+3,y,4,2,'#fff');rect(x-d*4,y+5,7,3,'#69ebff');
+  }else{
+    rect(x+2-d*5,y+2,7,4,'#ff572d');rect(x,y+1,8,6,'#ff5422');
+    rect(x+1,y,6,8,'#ff932f');rect(x+2,y+2,4,4,'#fff6a8');
+  }
+}
 function drawEnemy(e, camX) {
-  const x = e.x - camX; if (x < -30 || x > VW + 30) return; const k = e.kind;
+  const x = e.x - camX, k=e.kind;
+  if(k==='boss')drawGold(e);
+  if (x < -30 || x > VW + 30) return;
   const kind=k==='shell'&&e.st!=='walk'?'closed':k;
   const phase=t+Math.abs(e.bx??0)*.013;
   const shy=(k==='mole'||k==='idol')&&Math.abs(P1.x-e.x)<46;
   const spr=k==='boss'?SHELLS[keeperIndex()][Math.min(3,e.hp)][Number(phase%3.1<.13)]:shy&&k==='mole'?enemyFrames.mole[2]:enemyPose(kind,phase), sc=k==='boss'?2:1;
   const jump=k==='nut'&&e.ph%2<1.45?Math.abs(Math.sin(phase*10))*2:0;
-  const lean=k==='charger'&&e.wind>0?Math.sin(phase*48):0;
+  const warn=k==='boss'&&e.attack.phase==='warn'?e.attack:null;
+  const lean=warn?.move.kind==='dash'?-4*warn.dir*(1-warn.left/warn.wind):k==='charger'&&e.wind>0?Math.sin(phase*48):0;
   ctx.save();
   ctx.translate(Math.round(x+e.w/2+lean),Math.round(e.y+e.h-jump));
-  if(e.vx>0)ctx.scale(-1,1);
+  if((warn?warn.dir:e.vx)>0)ctx.scale(-1,1);
+  if(warn?.move.kind==='jump')ctx.scale(1.08,.82);
   if(e.flash>0&&Math.floor(t*20)%2)ctx.globalAlpha=.4;
   ctx.drawImage(spr,-8*sc,-16*sc,16*sc,16*sc);
   ctx.restore();
@@ -3942,7 +4068,7 @@ function drawEnemy(e, camX) {
     rect(x-2,e.y-2,e.w+4,2,'#efffff');
   }
   if(k==='boss'){
-    drawGold(e);
+    drawBossCue(e,x);
     // 赤い下向きの印は踏みつけ専用。金色は全攻撃で減る。
     for(let i=0;i<e.maxHP;i++){
       const left=x+e.w/2-e.maxHP*4+1+i*8, lit=i<e.hp;
@@ -4033,7 +4159,7 @@ function drawRun(dt) {
   for (const k of coinsL) { if (k.got) continue; const w = Math.abs(Math.sin(t * 6 + k.x)) * 5 + 1, x = k.x - cam; if (x < -10 || x > VW + 10) continue; rect(x - w / 2, k.y - 5, w, 10, '#5cf2ff'); rect(x - w / 2, k.y - 5, w, 2, '#fff'); }
   for (const e of enemies) if (e.alive) drawEnemy(e, cam);
   drawStarRush();
-  for (const b of bolts) { rect(b.x - cam, b.y, b.w, b.h, '#ffe14d'); rect(b.x - cam + 1, b.y + 1, b.w - 2, 1, '#fff'); }
+  for (const b of bolts) drawBolt(b);
   for (const it of items) drawItem(it, cam);
   if(RS.night)drawNight();else if(inRoom) drawRoomPuzzle(); else { drawHarvest(); drawSkills(); }
   drawStarBoxCue();
