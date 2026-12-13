@@ -294,6 +294,8 @@ const TH = {
   ruins:   { nm: '遺跡', ic: '🏛️', sky: ['#222a1a', '#4a5a2a'], far: '#3a4a22', gt: '#d8e87a', gb: '#3a4222', bk: '#7a8a3a', ac: '#f0ffa0', en: '#ff8a4a', b: [2, 0, 2], w: [.20, .30, .20, .30], ek: ['shell', 'turret', 'spiky'] },
   boss:    { nm: 'ボス', ic: '👑', sky: ['#0a0a14', '#3a0f4a'], far: '#1a0a2a', gt: '#ffffff', gb: '#20123a', bk: '#5a2a8a', ac: '#ff4a7a', en: '#ff3a5a', b: [4, 4, 4], w: [.25, .25, .20, .30], ek: ['walker', 'shell', 'flyer', 'spiky'] },
 };
+const DEPTH = [0, 1, 1, 2, 2, 2, 3, 3, 4];
+const stageNo = id => (S.loop + 1) + '-' + (DEPTH[id] + 1);
 const MAP = [
   { id: 0, nm: '始まりの原っぱ', th: 'plains', nx: [1, 2], x: 26, y: 80 },
   { id: 1, nm: 'ビットの森', th: 'forest', nx: [3, 4], x: 66, y: 48 },
@@ -520,14 +522,28 @@ function genLevel(node) {
       if (node.th === 'plains' && !S.inv.seed) items.push({ type: 'evo', id: 'seed', x: (sc + 10) * T + 4, y: (GROUND - 4) * T - 8, w: 8, h: 8, vx: 0, vy: 0, life: 99999, onGround: false });
       c = sc + 14; continue;
     }
-    const k = r() * tot;
+    const intro = c < 26, climax = c > endC * .68, sp = r(), pipeTh = ['plains', 'forest', 'ocean', 'gate', 'ruins'].includes(node.th);
+    if (!intro && climax && lv >= 2 && c + 17 < endC && sp < .3) {            /* 山場：連続穴（島は3マス） */
+      for (const gx of [0, 5, 10]) { for (let i = 0; i < 2; i++) gap[c + gx + i] = 1; for (let i = -1; i <= 2; i++) coinsL.push({ x: (c + gx + i) * T + 8, y: (GROUND - 2 - (i === 1 ? 1 : 0)) * T + 8, got: false }); }
+      c += 15; continue;
+    }
+    if (!intro && sp >= .3 && sp < .45 && c + 12 < endC) {                    /* ゆるい丘 */
+      const wd = 4 + Math.floor(r() * 3);
+      for (let i = 0; i < wd; i++) { solids.push([GROUND - 1, c + i, 1]); coinsL.push({ x: (c + i) * T + 8, y: (GROUND - 2) * T + 8, got: false }); }
+      c += wd + 3 + Math.floor(r() * 2); continue;
+    }
+    if (!intro && pipeTh && sp >= .45 && sp < .58 && c + 15 < endC) {         /* 土管の並び（1→2→1段） */
+      [1, lv >= 2 ? 2 : 1, 1].forEach((h, i) => { const pc = c + i * 5; for (let j = 0; j < h; j++) { solids.push([GROUND - 1 - j, pc, 6]); solids.push([GROUND - 1 - j, pc + 1, 6]); } coinsL.push({ x: pc * T + 16, y: (GROUND - h - 2) * T + 8, got: false }); });
+      c += 14; continue;
+    }
+    let k = r() * tot; if (intro && k >= w[0] + w[1] && k < w[0] + w[1] + w[2]) k = w[0] + w[1] + w[2];
     if (k < w[0]) {
-      const wd = 2 + (r() < .4 && maxGap > 2 ? 1 : 0);
+      const wd = 2 + (!intro && r() < .4 && maxGap > 2 ? 1 : 0);
       for (let i = 0; i < wd; i++) gap[c + i] = 1;
       for (let i = -1; i <= wd; i++) coinsL.push({ x: (c + i) * T + 8, y: (GROUND - 2 - (i > 0 && i < wd ? 1 : 0)) * T + 8, got: false });
       c += wd + 3 + Math.floor(r() * 3);
     } else if (k < w[0] + w[1]) {
-      const h = 1 + (maxPillar > 1 && r() < .5 ? 1 : 0), wd = 1 + Math.floor(r() * 2);
+      const h = 1 + (!intro && maxPillar > 1 && r() < .5 ? 1 : 0), wd = 1 + Math.floor(r() * 2);
       for (let i = 0; i < wd; i++) for (let j = 0; j < h; j++) solids.push([GROUND - 1 - j, c + i]);
       coinsL.push({ x: c * T + 8, y: (GROUND - h - 2) * T + 8, got: false });
       c += wd + 3 + Math.floor(r() * 3);
@@ -536,17 +552,18 @@ function genLevel(node) {
       for (let i = 0; i < wd; i++) { solids.push([platRow, c + i]); coinsL.push({ x: (c + i) * T + 8, y: (platRow - 1) * T + 8, got: false }); }
       c += wd + 3 + Math.floor(r() * 3);
     } else {
-      const kinds = th.ek.filter(kd => !(lv <= 1 && kd === 'turret')); const kd = kinds[Math.floor(r() * kinds.length)], d = EDEF[kd];
+      const kinds = intro ? [th.ek[0]] : th.ek.filter(kd => !(lv <= 1 && kd === 'turret')); const kd = kinds[Math.floor(r() * kinds.length)], d = EDEF[kd];
       const e = { kind: kd, x: c * T, y: GROUND * T - d.h, w: d.w, h: d.h, vx: -(kd === 'spiky' ? 16 : 22) - Math.min(diff, 10) * 1.2, vy: 0, alive: true, st: 'walk', cd: 1 + r() * 1.5, onGround: true, bx: c * T, by: (GROUND - 3) * T - 6 + r() * 14, ph: r() * 6, kick: 0 };
       if (kd === 'flyer') { e.y = e.by; e.vx = -28; }
       if (kd === 'turret') e.vx = 0;
       eList.push(e);
       for (let i = 0; i < 3; i++) coinsL.push({ x: (c + i - 1) * T + 8, y: (GROUND - 3) * T + 8, got: false });
+      if (!intro && lv >= 1 && (kd === 'walker' || kd === 'spiky') && r() < .3) { e.vx = Math.abs(e.vx); eList.push(Object.assign({}, e, { x: (c + 7) * T, bx: (c + 7) * T, vx: -Math.abs(e.vx) })); c += 5; }   /* 挟み撃ち */
       c += 4 + Math.floor(r() * 4);
     }
   }
   for (let x = 0; x < LW; x++) if (!gap[x]) { G[GROUND][x] = 1; G[GROUND + 1][x] = 1; }
-  solids.forEach(([row, col]) => { if (row >= 0 && col < LW) G[row][col] = 2; });
+  solids.forEach(([row, col, val]) => { if (row >= 0 && col < LW) G[row][col] = val || 2; });
   /* ワープの着地点はきれいに */
   if (warpC > 0) { for (let x = warpC - 2; x <= warpC + 2; x++) { G[GROUND][x] = 1; G[GROUND + 1][x] = 1; for (let rr = 0; rr < GROUND; rr++) G[rr][x] = 0; } }
   const nearGap = col => { for (let x = col - 4; x <= col + 5; x++) if (x >= 0 && x < LW && !G[GROUND][x]) return true; return false; };
@@ -558,9 +575,11 @@ function genLevel(node) {
   const free = (cc, r0, r1) => { for (let rr = r0; rr <= r1; rr++) for (let x = cc - 4; x <= cc + 4; x++) if (!G[rr] || G[rr][x]) return false; return !nearGap(cc); };
   let bc = 14 + Math.floor(r() * 6);
   let firstQ = true;
-  while (bc < LW - 24) { if (!(warpC > 0 && Math.abs(bc - warpC) < 4) && free(bc, 3, 7)) { G[5][bc - 1] = 2; G[5][bc] = 5; G[5][bc + 1] = 2; if (firstQ && node.th === 'gate') forced[5 + ',' + bc] = 'star'; firstQ = false; } bc += 16 + Math.floor(r() * 8); }
+  while (bc < LW - 24) { if (!(warpC > 0 && Math.abs(bc - warpC) < 4) && free(bc, 3, 7)) { if (r() < .5) { G[5][bc - 2] = 2; G[5][bc - 1] = 5; G[5][bc] = 2; G[5][bc + 1] = 5; G[5][bc + 2] = 2; for (let i = -2; i <= 2; i++) coinsL.push({ x: (bc + i) * T + 8, y: 3 * T + 8, got: false }); } else { G[5][bc - 1] = 2; G[5][bc] = 5; G[5][bc + 1] = 2; }
+      if (firstQ && node.th === 'gate') forced[5 + ',' + bc] = 'star'; firstQ = false; } bc += 16 + Math.floor(r() * 8); }
   let hc = 24 + Math.floor(r() * 14), hn = 0;
   while (hc < LW - 26 && hn < 2) { if (free(hc, 2, 7) && !(warpC > 0 && Math.abs(hc - warpC) < 4)) { G[lv <= 1 ? 5 : 4][hc] = 3; hn++; } hc += 12 + Math.floor(r() * 12); }
+  if (node.th === 'cave') for (let x = 0; x < LW; x++) G[0][x] = 2;
   /* ゴール手前の階段（高いほど高得点） */
   for (let i = 0; i < 4; i++) for (let j = 0; j <= i; j++) G[GROUND - 1 - j][LW - 15 + i] = 2;
   if (boss) enemies.push({ kind: 'boss', x: (LW - 28) * T, y: GROUND * T - 16, w: 20, h: 16, vx: -34, vy: 0, alive: true, hp: 3, minX: (LW - 36) * T, maxX: (LW - 19) * T, flash: 0, st: 'walk', kick: 0 });
@@ -593,8 +612,8 @@ function hold(id, key, onDown) {
 hold('bL', 'l'); hold('bR', 'r'); hold('bD', 'd', () => pressDown());
 function pressJump() {
   if (mode !== 'run') return; const p = P1, v = F().jmp * (tired() ? .92 : 1);
-  if (p.onGround || p.coyote > 0) { p.vy = -v; p.onGround = false; p.coyote = 0; p.jumping = true; beep(520, .12, 'square', .05, 780); }
-  else if (has('dbl') && !p.air2) { p.vy = -v * .9; p.air2 = true; p.jumping = true; beep(700, .12, 'square', .05, 980); burst(p.x + 5, p.y + p.h, '#5cf2ff', 6); }
+  if (p.onGround || p.coyote > 0) { p.vy = -v; p.onGround = false; p.coyote = 0; p.jumping = true; beep(520, .12, 'square', .05, 780); sq.x = 1.25; sq.y = .75; ring(p.x + p.w / 2, p.y + p.h, 4, 10, .25, curTh.ac, .7); }
+  else if (has('dbl') && !p.air2) { p.vy = -v * .9; p.air2 = true; p.jumping = true; beep(700, .12, 'square', .05, 980); burst(p.x + 5, p.y + p.h, '#5cf2ff', 6); sq.x = 1.2; sq.y = .8; ring(p.x + p.w / 2, p.y + p.h, 6, 16, .3, '#5cf2ff', .8); ring(p.x + p.w / 2, p.y + p.h, 6, 18, .35, curTh.ac, .6, 'sq'); for (let i = 0; i < 6; i++) addPart({ x: p.x + p.w / 2 - 4 + (i - 3) * 4, y: p.y + p.h, vx: (i - 2.5) * 8, vy: 20 + Math.random() * 20, g: 0, life: .5, col: '#5cf2ff', k: 'bit', ch: i % 2 }); }
 }
 function releaseJump() { keys.j = 0; if (mode === 'run' && P1.jumping && P1.vy < -70) P1.vy *= .5; if (mode === 'run') P1.jumping = false; }
 const bJ = $('bJ');
@@ -602,7 +621,44 @@ bJ.addEventListener('pointerdown', e => { e.preventDefault(); keys.j = 1; bJ.cla
 ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => bJ.addEventListener(ev, e => { e.preventDefault(); bJ.classList.remove('on'); releaseJump(); }));
 addEventListener('keydown', e => { if (e.repeat) return; if (e.key === 'ArrowLeft') keys.l = 1; else if (e.key === 'ArrowRight') keys.r = 1; else if (e.key === 'ArrowDown') { keys.d = 1; pressDown(); } else if (e.key === ' ' || e.key === 'ArrowUp') { e.preventDefault(); keys.j = 1; pressJump(); } });
 addEventListener('keyup', e => { if (e.key === 'ArrowLeft') keys.l = 0; else if (e.key === 'ArrowRight') keys.r = 0; else if (e.key === 'ArrowDown') keys.d = 0; else if (e.key === ' ' || e.key === 'ArrowUp') releaseJump(); });
-function burst(x, y, col, n) { for (let i = 0; i < n; i++) parts.push({ x, y, vx: (Math.random() - .5) * 90, vy: -Math.random() * 90, life: .5 + Math.random() * .3, col }); }
+function addPart(q) { q.l0 = q.life; if (parts.length >= 140) parts.shift(); parts.push(q); }
+function burst(x, y, col, n) { for (let i = 0; i < n; i++) addPart({ x, y, vx: (Math.random() - .5) * 90, vy: -Math.random() * 90, life: .5 + Math.random() * .3, col }); }
+let hitstop = 0, shakeT = 0, shakeA = 0, look = 0, runT = 0, dustT = 0, lineT = 0, trailT = 0, trail = [], sq = { x: 1, y: 1 }, prevGround = true, prevVy = 0;
+const RAINBOW = ['#ff5a5a', '#ffe14d', '#5aff7a', '#5cf2ff', '#b07aff'], tintCache = {};
+function tinted(i, col) { const k = i + col; if (!tintCache[k]) { const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d'); g.drawImage(SIL[i], 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, 16, 16); tintCache[k] = c; } return tintCache[k]; }
+function ring(x, y, r0, dr, life, col, a, kind) { addPart({ x, y, vx: 0, vy: 0, g: 0, life, col, a, k: kind || 'ring', r0, dr }); }
+function resetFx() { hitstop = 0; shakeT = 0; look = 0; runT = 0; dustT = 0; lineT = 0; trailT = 0; trail = []; sq = { x: 1, y: 1 }; prevGround = true; prevVy = 0; }
+function fxUpdate(dt) {
+  const p = P1, f = F(), fx = p.x + p.w / 2, fy = p.y + p.h, sp = Math.abs(p.vx), th = curTh;
+  if (p.onGround && !prevGround) {                                  /* 着地 */
+    sq.x = prevVy > 120 ? 1.3 : 1.12; sq.y = prevVy > 120 ? .7 : .9;
+    if (prevVy > 120) { for (let i = 0; i < 4; i++) addPart({ x: fx + (i % 2 ? 3 : -3), y: fy - 1, vx: (i % 2 ? 1 : -1) * (14 + i * 6), vy: -6, g: 0, life: .3, col: th.ac, s: 2, a: .6 }); }
+    if (prevVy > 260) { shakeT = .1; shakeA = 1.5; }
+  }
+  prevGround = p.onGround; if (!p.onGround) prevVy = p.vy;
+  if (p.onGround && sp > 35) {                                      /* 走りの土煙 */
+    runT += dt * (6 + sp / 9); dustT -= dt;
+    if (dustT <= 0) { dustT = .09; addPart({ x: fx - p.face * 4, y: fy - 2, vx: -p.face * 6, vy: -15, g: 0, life: .25, col: th.ac, s: 2, a: .5 }); }
+  }
+  if (sp > 70) {                                                    /* 速度線 */
+    lineT -= dt; if (lineT <= 0) { lineT = .06; addPart({ x: fx - Math.sign(p.vx) * 10, y: p.y + 2 + Math.random() * (p.h - 4), vx: -Math.sign(p.vx) * 30, vy: 0, g: 0, life: .15, col: '#fff', s: 1, w: 8, a: .35 }); }
+  }
+  if (has('glide') && keys.j && !p.onGround && p.vy >= 40) { lineT -= dt; if (lineT <= 0) { lineT = .08; addPart({ x: fx + (Math.random() - .5) * 10, y: fy, vx: 0, vy: -40, g: 0, life: .2, col: '#fff', s: 1, w: 1, h: 6, a: .3 }); } }
+  trailT -= dt; if (trailT <= 0) { trailT = .05; if (sp > 60 || p.star > 0) { trail.push({ x: p.x, y: p.y, f: p.face, vx: p.vx, sx: sq.x, sy: sq.y }); if (trail.length > 3) trail.shift(); } else if (trail.length) trail.shift(); }
+  let tx = 1, ty = 1; if (!p.onGround) { if (p.vy < -40) { tx = .85; ty = 1.2; } else if (p.vy > 40) { tx = .92; ty = 1.1; } }
+  const k = Math.min(1, dt * 16); sq.x += (tx - sq.x) * k; sq.y += (ty - sq.y) * k;
+  look += (clamp(p.vx * .25, -24, 24) - look) * Math.min(1, dt * 6);
+}
+function drawPlayer() {
+  const p = P1, th = curTh, sp = Math.abs(p.vx), img = p.inv > 1.1 ? SIL[S.form] : (p.star > 0 && Math.floor(t * 14) % 2 ? SIL[S.form] : SPR[S.form]);
+  trail.forEach((q, i) => { const a = [.1, .2, .35][i + 3 - trail.length] || .1, col = p.star > 0 ? RAINBOW[(i + Math.floor(t * 12)) % 5] : th.ac; ctx.save(); ctx.globalAlpha = a; ctx.translate(Math.round(q.x + p.w / 2 - cam), Math.round(q.y + p.h)); ctx.scale(q.f < 0 ? -1 : 1, 1); ctx.drawImage(tinted(S.form, col), -8, -16); ctx.restore(); });
+  let lean = clamp(p.vx / Math.max(40, F().spd), -1, 1) * .12, bob = 0;
+  const inp = keys.r - keys.l; if (p.onGround && inp && Math.sign(p.vx) !== inp && sp > 30) lean = -Math.sign(p.vx) * .18;
+  if (has('glide') && keys.j && !p.onGround && p.vy >= 40) lean = -.06 * p.face;
+  if (p.onGround && sp > 25) bob = Math.abs(Math.sin(runT * 3)) * 2;
+  ctx.save(); ctx.translate(Math.round(p.x + p.w / 2 - cam), Math.round(p.y + p.h - bob)); ctx.rotate(lean); ctx.scale(sq.x * (p.face < 0 ? -1 : 1), sq.y); ctx.drawImage(img, -8, -16);
+  if (p.star > 0) { ctx.globalAlpha = .3; ctx.fillStyle = '#ffe14d'; ctx.fillRect(-6, -14, 12, 14); } ctx.restore();
+}
 
 /* パイプに入る（▼） */
 function pressDown() {
@@ -698,7 +754,7 @@ function openMap() {
   ch.forEach(id => {
     const n = MAP[id], th = TH[n.th], b = document.createElement('button'); b.className = 'node';
     b.innerHTML = '<span class="ic"></span><span><span class="nn"></span><small></small></span>';
-    b.querySelector('.ic').textContent = th.ic; b.querySelector('.nn').textContent = n.nm;
+    b.querySelector('.ic').textContent = th.ic; b.querySelector('.nn').textContent = stageNo(n.id) + '  ' + n.nm;
     b.querySelector('small').textContent = n.th === 'boss' ? 'ボスが 待ってる！ 全部 のびる ' + bonusText(th) : 'クリアで ' + bonusText(th);
     if (n.id === dailyId()) b.querySelector('small').textContent += '  ⭐今日のボーナス：ドロップ2倍';
     b.onclick = () => startRun(n); box.appendChild(b);
@@ -709,9 +765,9 @@ function startRun(node) {
   genLevel(node);
   const f = F(); P1 = { x: 24, y: GROUND * T - f.h, w: f.w, h: f.h, vx: 0, vy: 0, onGround: true, face: 1, coyote: 0, air2: false, inv: 0, jumping: false, star: 0, hidden: false };
   lastSafe = { x: 24, y: P1.y }; cam = 0; parts = []; keys.l = keys.r = keys.j = keys.d = 0; goal = null;
-  RS = { hurt: 0, kills: 0, star: false, boss: false, used: 0, lim: LW * T / 42, tl0: tleft };
+  RS = { hurt: 0, kills: 0, star: false, boss: false, used: 0, lim: LW * T / 42, tl0: tleft }; resetFx();
   mode = 'run'; document.body.classList.remove('mapping'); document.body.classList.add('running'); $('msg').className = '';
-  showMsg(TH[node.th].ic + ' ' + node.nm, 1800); if (tired()) setTimeout(() => showMsg('疲れてる…ゆっくりしか 動けない', 2000), 1900);
+  showMsg('WORLD ' + stageNo(node.id) + '\n' + TH[node.th].ic + ' ' + node.nm, 1900); if (tired()) setTimeout(() => showMsg('疲れてる…ゆっくりしか 動けない', 2000), 1900);
 }
 function endRun() { mode = 'care'; document.body.classList.remove('running', 'mapping'); cam = 0; parts = []; goal = null; inRoom = false; stash = null; save(); cloudSave(); ui(); }
 $('quit').onclick = endRun;
@@ -731,8 +787,8 @@ function ui() {
   $('aPlay').textContent = S.form === 0 ? '🔥 温める' : '🎾 遊ぶ';
   $('aSleep').textContent = S.sleeping ? '☀ 起きる' : '💤 寝る';
   $('aGo').textContent = S.form === 0 ? '▶ ステージへ（まだ むり）' : '▶ ステージへ（分かれ道を 選ぶ）';
-  const nn = curNode && (mode === 'run' || mode === 'goal') ? (inRoom ? 'ボーナス部屋' : curNode.nm) : '';
-  $('hcoin').textContent = nn + '  ⏱' + Math.ceil(tleft) + '  🔷' + S.coins + (P1 && P1.star > 0 ? ' ⭐' + Math.ceil(P1.star) : '');
+  const nn = curNode && (mode === 'run' || mode === 'goal') ? (inRoom ? 'ボーナス部屋' : stageNo(curNode.id) + ' ' + curNode.nm) : '';
+  $('hcoin').textContent = nn + '  ⏱' + Math.ceil(tleft) + '  🔷' + Math.floor(S.coins) + (P1 && P1.star > 0 ? ' ⭐' + Math.ceil(P1.star) : '');
 }
 
 /* ====================== 進化 ====================== */
@@ -802,7 +858,7 @@ function killEnemy(e, how) {
 function hurt(p) {
   if (p.inv > 0 || p.star > 0) return false;
   const lost = has('armor') ? 0 : Math.min(S.coins, 3); S.coins -= lost; S.joy = Math.max(0, S.joy - 5);
-  RS.hurt++; p.vy = -100; p.vx = -p.face * 50; p.inv = 1.2; beep(150, .25, 'sawtooth', .07, 60); showMsg(lost ? 'いたっ！ ビットを ' + lost + 'こ 落とした' : 'いたっ！', 1200); return true;
+  RS.hurt++; hitstop = .08; shakeT = .15; shakeA = 2; p.vy = -100; p.vx = -p.face * 50; p.inv = 1.2; beep(150, .25, 'sawtooth', .07, 60); showMsg(lost ? 'いたっ！ ビットを ' + lost + 'こ 落とした' : 'いたっ！', 1200); return true;
 }
 function collectItem(it) {
   const p = P1; beep(900, .1, 'triangle', .07, 1300); burst(it.x + 4, it.y + 4, '#fff', 6);
@@ -877,7 +933,8 @@ function updateRun(dt) {
   /* ゴールのポール */
   const px = poleX();
   if (!inRoom && mode === 'run' && p.x + p.w > px && p.x < px + 3 && p.y + p.h > POLE_TOP) startGoal();
-  cam = clamp(p.x - 100, 0, LW * T - VW);
+  fxUpdate(dt);
+  cam = clamp(p.x - 100 + look, 0, LW * T - VW);
 }
 
 /* ====================== ゴール演出（旗ポール → 城 → 花火） ====================== */
@@ -929,7 +986,16 @@ function clearStage() {
 function rect(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
 function alpha(a, fn) { ctx.globalAlpha = a; fn(); ctx.globalAlpha = 1; }
 function drawImg(img, x, y, sc, flip) { const w = img.width * sc, h = img.height * sc; ctx.save(); ctx.translate(Math.round(x), Math.round(y)); if (flip) { ctx.translate(w, 0); ctx.scale(-1, 1); } ctx.drawImage(img, 0, 0, w, h); ctx.restore(); }
-function drawParts(dt, off) { for (let i = parts.length - 1; i >= 0; i--) { const q = parts[i]; q.life -= dt; if (q.life <= 0) { parts.splice(i, 1); continue; } q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 300 * dt; rect(q.x - off, q.y, 2, 2, q.col); } }
+function drawParts(dt, off) {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const q = parts[i]; q.life -= dt; if (q.life <= 0) { parts[i] = parts[parts.length - 1]; parts.pop(); continue; }
+    q.x += q.vx * dt; q.y += q.vy * dt; q.vy += (q.g === undefined ? 300 : q.g) * dt; const u = q.l0 ? q.life / q.l0 : 1, x = q.x - off;
+    if (q.k === 'ring' || q.k === 'sq') { const r = q.r0 + (1 - u) * q.dr; ctx.save(); ctx.globalAlpha = (q.a || .7) * u; ctx.strokeStyle = q.col; ctx.lineWidth = 1; ctx.beginPath(); if (q.k === 'ring') ctx.ellipse(Math.round(x), Math.round(q.y), r, r * .35, 0, 0, 6.283); else ctx.rect(Math.round(x - r), Math.round(q.y - r), r * 2, r * 2); ctx.stroke(); ctx.restore(); }
+    else if (q.k === 'bit') { ctx.save(); ctx.globalAlpha = u; ctx.fillStyle = q.col; const bx = Math.round(x), by = Math.round(q.y); if (q.ch) ctx.fillRect(bx + 1, by, 1, 5); else { ctx.fillRect(bx, by, 3, 1); ctx.fillRect(bx, by + 4, 3, 1); ctx.fillRect(bx, by, 1, 5); ctx.fillRect(bx + 2, by, 1, 5); } ctx.restore(); }
+    else if (q.a) { ctx.globalAlpha = q.a * u; rect(x, q.y, q.w || q.s || 2, q.h || q.s || 2, q.col); ctx.globalAlpha = 1; }
+    else rect(x, q.y, 2, 2, q.col);
+  }
+}
 const Q_BMP = ['.###.', '#...#', '....#', '..##.', '..#..', '.....', '..#..'];
 function drawItem(it, cam) {
   const x = Math.round(it.x - cam), y = Math.round(it.y); if (it.life < 3 && Math.floor(t * 10) % 2) return;
@@ -948,20 +1014,23 @@ function drawEnemy(e, camX) {
   if (k === 'boss') { rect(x, e.y - 5, e.w, 3, '#000'); rect(x, e.y - 5, e.w * e.hp / 3, 3, '#ff4a7a'); }
 }
 function drawRun(dt) {
-  const th = curTh;
+  const th = curTh; ctx.save(); if (shakeT > 0) ctx.translate(Math.round((Math.random() - .5) * 2 * shakeA), Math.round((Math.random() - .5) * 2 * shakeA));
   rect(0, 0, VW, 80, inRoom ? '#05061a' : th.sky[0]); rect(0, 80, VW, 80, inRoom ? '#0a0e36' : th.sky[1]);
   alpha(.12, () => { for (let y = 96; y < 128; y += 6) rect(0, y, VW, 1, th.ac); });
   for (let i = 0; i < 18; i++) { const x = (((i * 53) % 256 - cam * .15) % 256 + 256) % 256, y = (i * 31 + t * (8 + i % 5 * 4)) % 128; alpha(.4, () => rect(x, y, 1, 2, th.ac)); }
   if (!inRoom) for (let i = 0; i < 8; i++) { const w = 18 + (i * 7) % 16, h = 30 + (i * 37) % 46, x = ((i * 70 - cam * .35) % 560 + 560) % 560 - 40; rect(x, 128 - h, w, h, th.far); alpha(.5, () => { rect(x + 3, 128 - h + 6, 2, 2, th.ac); rect(x + w - 6, 128 - h + 14, 2, 2, th.ac); }); }
   digitalBG(th);
-  const c0 = Math.floor(cam / T), c1 = c0 + 17;
+  const c0 = Math.floor(cam / T), c1 = c0 + 17, hz = { volcano: '#ff5a1a', boss: '#ff5a1a', ocean: '#2a86c9' }[curNode.th] || '#4a2aa8';
+  if (!inRoom) for (let c = c0; c <= c1; c++) if (c < LW && !G[GROUND][c]) { const x = c * T - cam, wv = Math.round(Math.sin(t * 4 + c) * 1.5); rect(x, GROUND * T + 12 + wv, T, 40, hz); alpha(.6, () => rect(x, GROUND * T + 12 + wv, T, 2, '#fff')); alpha(.35, () => rect(x + 3, GROUND * T + 22, 4, 1, '#fff')); }
   for (let r = 0; r < ROWS; r++) for (let c = c0; c <= c1; c++) {
     if (c >= LW) break; const v = G[r][c]; if (!v || v === 3) continue; const x = c * T - cam, y = r * T;
     if (v === 1) {
-      if (r === GROUND) { rect(x, y, T, T, th.gb); rect(x, y, T, 3, th.gt); alpha(.45, () => rect(x, y - 1, T, 1, th.gt)); if (Math.floor((c * T - t * 48) / 16) % 7 === 0) rect(x, y, T, 1, '#fff'); alpha(.3, () => { rect(x + 2, y + 5, 1, 1, '#fff'); rect(x + 13, y + 13, 1, 1, '#fff'); }); alpha(.35, () => { rect(x, y + 3, T, 1, '#000'); rect(x + 3, y + 8, 7, 1, th.ac); rect(x + 10, y + 8, 1, 4, th.ac); rect(x + 9, y + 12, 3, 1, th.ac); }); }
+      if (!(G[r - 1] && G[r - 1][c])) { rect(x, y, T, T, th.gb); rect(x, y, T, 3, th.gt); alpha(.45, () => rect(x, y - 1, T, 1, th.gt)); if (Math.floor((c * T - t * 48) / 16) % 7 === 0) rect(x, y, T, 1, '#fff'); alpha(.3, () => { rect(x + 2, y + 5, 1, 1, '#fff'); rect(x + 13, y + 13, 1, 1, '#fff'); }); alpha(.35, () => { rect(x, y + 3, T, 1, '#000'); rect(x + 3, y + 8, 7, 1, th.ac); rect(x + 10, y + 8, 1, 4, th.ac); rect(x + 9, y + 12, 3, 1, th.ac); }); }
       else { rect(x, y, T, T, th.gb); alpha(.35, () => { rect(x, y, T, T, '#000'); rect(x + 2, y + 4, 1, 6, th.ac); rect(x + 2, y + 4, 6, 1, th.ac); rect(x + 11, y + 10, 3, 3, th.ac); }); }
     } else if (v === 6) {
-      rect(x, y, T, T, '#2fbf6a'); rect(x, y, T, 4, '#7dffb5'); rect(x, y, 1, T, '#1d8a4a'); rect(x + T - 1, y, 1, T, '#1d8a4a'); rect(x + 4, y + 5, 2, 9, '#58e08a');
+      const top6 = !(G[r - 1] && G[r - 1][c] === 6);
+      rect(x, y, T, T, '#2fbf6a'); rect(x + 2, y, 3, T, '#58e08a'); rect(x + T - 4, y, 3, T, '#1d8a4a'); rect(x, y, 1, T, '#0f5a2e'); rect(x + T - 1, y, 1, T, '#0f5a2e');
+      if (top6) { rect(x - 1, y, T + 2, 6, '#3fdc80'); rect(x - 1, y, T + 2, 1, '#b8ffd8'); rect(x - 1, y + 5, T + 2, 1, '#0f5a2e'); rect(x + 3, y + 1, 3, 3, '#b8ffd8'); }
     } else if (v === 4) {
       rect(x, y, T, T, '#2a2440'); rect(x, y, T, 1, '#4a4468'); rect(x, y + T - 1, T, 1, '#15122a'); rect(x + 4, y + 4, 8, 8, '#1d1a33');
     } else if (v === 5) {
@@ -975,15 +1044,15 @@ function drawRun(dt) {
   for (const e of enemies) if (e.alive) drawEnemy(e, cam);
   for (const b of bolts) { rect(b.x - cam, b.y, b.w, b.h, '#ffe14d'); rect(b.x - cam + 1, b.y + 1, b.w - 2, 1, '#fff'); }
   for (const it of items) drawItem(it, cam);
-  const p = P1;
-  if (!p.hidden && (p.inv <= 0 || Math.floor(t * 12) % 2 === 0)) {
-    const sx = p.x + p.w / 2 - 8 - cam, sy = p.y + p.h - 16, img = p.star > 0 && Math.floor(t * 14) % 2 ? SIL[S.form] : SPR[S.form];
-    drawImg(img, sx, sy, 1, p.face < 0);
-    if (p.star > 0) alpha(.35, () => rect(sx + 2, sy + 2, 12, 14, '#ffe14d'));
-  }
-  drawParts(dt, cam); scanlines();
+  if (!P1.hidden && (P1.inv <= 0 || Math.floor(t * 12) % 2 === 0 || P1.inv > 1.1)) drawPlayer();
+  drawParts(dt, cam); ctx.restore(); scanlines();
 }
 function digitalBG(th) {
+  if (!inRoom) {
+    for (let i = 0; i < 4; i++) { const x = ((i * 120 - cam * .45) % 480 + 480) % 480 - 60, h = 22 + (i * 11) % 14; alpha(.5, () => { for (let j = 0; j < h; j += 2) { const hw = Math.round(Math.sqrt(1 - (j / h) ** 2) * 40); rect(x - hw + 40, 128 - h + j, hw * 2, 2, th.far); } }); }
+    for (let i = 0; i < 5; i++) { const x = ((i * 100 + 30 - cam * .28) % 400 + 400) % 400 - 50, y = 14 + (i * 17) % 34; alpha(.22, () => { rect(x, y + 4, 34, 6, th.ac); rect(x + 6, y, 20, 4, th.ac); rect(x + 10, y + 10, 12, 2, th.ac); }); }
+    for (let i = 0; i < 7; i++) { const x = ((i * 70 + 12 - cam * .8) % 490 + 490) % 490 - 30; alpha(.55, () => { rect(x, 122, 18, 6, th.gt); rect(x + 3, 118, 12, 4, th.gt); rect(x + 6, 115, 6, 3, th.gt); }); }
+  }
   alpha(.1, () => { for (let x = -(Math.floor(cam * .5) % 16); x < VW; x += 16) rect(x, 0, 1, 128, th.ac); for (let y = 8; y < 128; y += 16) rect(0, y, VW, 1, th.ac); });
   ctx.save(); ctx.font = 'bold 7px monospace'; ctx.fillStyle = th.ac;
   for (let i = 0; i < 16; i++) {
@@ -1049,6 +1118,7 @@ function drawMap() {
     if (isOpen) rect(x + 3, y + 3, s - 6, s - 6, th.ac); else if (!done) alpha(.5, () => rect(x + 3, y + 3, s - 6, s - 6, th.ac));
     if (done) { rect(x + 3, y + s / 2, 3, 2, '#000'); rect(x + 5, y + s / 2 + 2, 6, 2, '#000'); }
   });
+  ctx.save(); ctx.font = 'bold 7px monospace'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; MAP.forEach(n => ctx.fillText(stageNo(n.id), n.x, n.y + (n.th === 'boss' ? 17 : 13))); ctx.restore();
   const at = S.at < 0 ? MAP[0] : MAP[S.at], bob = Math.abs(Math.sin(t * 4)) * 3; drawImg(SPR[S.form], at.x - 8, at.y - 34 - bob, 1);
 }
 
@@ -1056,7 +1126,8 @@ function drawMap() {
 let last = performance.now(), saveT = 0, uiT = 0, decT = 0, cloudT = 0, dayT = 0, achT = 0;
 function frame(now) {
   const dt = Math.min((now - last) / 1000, .05); last = now; t += dt;
-  if (mode === 'run') updateRun(dt);
+  if (shakeT > 0) shakeT -= dt;
+  if (mode === 'run') { if (hitstop > 0) hitstop -= dt; else updateRun(dt); }
   else if (mode === 'goal') { const sp = keys.j ? 3 : 1; for (let i = 0; i < sp && mode === 'goal'; i++) updateGoal(dt); }
   else if (mode === 'clear') { clearT -= dt; if (clearT <= 0) { $('msg').className = ''; endRun(); checkEvolve(); showMsg(S.at < 0 ? '新しい 世界が 開けたよ！' : '次は 分かれ道だよ', 3000); } }
   else if (mode === 'evolve') { evoT -= dt; if (evoT <= 0) finishEvolve(); }
