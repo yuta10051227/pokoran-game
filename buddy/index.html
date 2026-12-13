@@ -922,8 +922,28 @@ function genLevel(node) {
   const free = (cc, r0, r1) => { for (let rr = r0; rr <= r1; rr++) for (let x = cc - 4; x <= cc + 4; x++) if (!G[rr] || G[rr][x]) return false; return !nearGap(cc); };
   let bc = 14 + Math.floor(r() * 6);
   let firstQ = true;
-  while (bc < LW - 24) { if (!(warpC > 0 && Math.abs(bc - warpC) < 4) && free(bc, 3, 7)) { if (r() < .5) { G[5][bc - 2] = 2; G[5][bc - 1] = 5; G[5][bc] = 2; G[5][bc + 1] = 5; G[5][bc + 2] = 2; for (let i = -2; i <= 2; i++) coinsL.push({ x: (bc + i) * T + 8, y: 3 * T + 8, got: false }); } else { G[5][bc - 1] = 2; G[5][bc] = 5; G[5][bc + 1] = 2; }
-      if (firstQ && node.th === 'gate') forced[5 + ',' + (G[5][bc]===5?bc:bc-1)] = 'star'; firstQ = false; } bc += 16 + Math.floor(r() * 8); }
+  while (bc < LW - 24) {
+    if (!(warpC > 0 && Math.abs(bc - warpC) < 4) && free(bc, 3, 7)) {
+      const wide = r() < .5;
+      const left = bc - (wide ? 2 : 1);
+      const right = bc + (wide ? 2 : 1);
+      for (let col = left; col <= right; col++) G[5][col] = 2;
+      G[5][wide ? bc - 1 : bc] = 5;
+      if (wide) {
+        G[5][bc + 1] = 5;
+        const coinY = firstQ && node.th === 'plains' ? 5 * T - 8 : 3 * T + 8;
+        for (let col = left; col <= right; col++) coinsL.push({x:col * T + 8,y:coinY,got:false});
+      }
+      if (firstQ && node.th === 'plains') {
+        // 1段ずつ跳べる足場。箱の真下は空けておく。
+        G[7][left - 2] = 2;
+        G[6][left - 1] = 2;
+      }
+      if (firstQ && node.th === 'gate') forced[5 + ',' + (wide ? bc - 1 : bc)] = 'star';
+      firstQ = false;
+    }
+    bc += 16 + Math.floor(r() * 8);
+  }
   let hc = 24 + Math.floor(r() * 14), hn = 0;
   while (hc < LW - 26 && hn < 2) { if (free(hc, 2, 7) && !(warpC > 0 && Math.abs(hc - warpC) < 4)) { G[lv <= 1 ? 5 : 4][hc] = 3; hn++; } hc += 12 + Math.floor(r() * 12); }
   if (node.th === 'sky') {
