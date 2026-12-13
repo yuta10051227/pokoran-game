@@ -60,6 +60,10 @@ button.act:disabled{opacity:.45}
 #run button#bJ.on{background:#ff7a5c}
 body.running #info,body.running #care,body.mapping #info,body.mapping #care,body.dexing #info,body.dexing #care,body.paneling #info,body.paneling #care{display:none}
 body.running #run{display:flex}
+body.running #app{max-width:none;padding-left:0;padding-right:0}
+body.running #top,body.running #run{padding-left:10px;padding-right:10px}
+body.running #wrap{border-radius:0;border-left:0;border-right:0;background:#000}
+body.running #cv{width:min(100%,calc((100dvh - 230px) * 1.6));margin:0 auto}
 body.running #hud{display:flex}
 body.mapping #mapp,body.dexing #dexp,body.paneling #pp{display:block}
 #reset{margin-top:auto;text-align:center;font-size:11px;color:#6a74b8}
@@ -280,7 +284,7 @@ const SPR = FORMS.map(f => bake(f)), SIL = SPR.map(silh);
 
 /* ====================== ワールド（分かれ道つき） ====================== */
 const TH = {
-  plains:  { nm: 'ハラッパ', ic: '🌱', sky: ['#14305f', '#2d6cc4'], far: '#1d4a8a', gt: '#3dff9a', gb: '#1d3b5c', bk: '#3a6fd8', ac: '#7dffb5', en: '#ff6a6a', b: [1, 1, 1], w: [.30, .25, .25, .20], ek: ['walker'] },
+  plains:  { nm: '原っぱ', ic: '🌱', sky: ['#14305f', '#2d6cc4'], far: '#1d4a8a', gt: '#3dff9a', gb: '#1d3b5c', bk: '#3a6fd8', ac: '#7dffb5', en: '#ff6a6a', b: [1, 1, 1], w: [.30, .25, .25, .20], ek: ['walker'] },
   forest:  { nm: '森', ic: '🌲', sky: ['#0f3b2e', '#1f7a52'], far: '#14543f', gt: '#9dff6a', gb: '#1c4a2e', bk: '#2f9b5a', ac: '#b6ff7a', en: '#ffb04a', b: [0, 3, 0], w: [.15, .20, .40, .25], ek: ['walker', 'hopper'] },
   cave:    { nm: '洞窟', ic: '🕳️', sky: ['#1c1233', '#3a2466'], far: '#2a1b4d', gt: '#ffb84a', gb: '#3a2a52', bk: '#6b4aa8', ac: '#ffd27a', en: '#ff5ac8', b: [3, 0, 0], w: [.15, .25, .15, .45], ek: ['walker', 'spiky'] },
   ocean:   { nm: '海', ic: '🌊', sky: ['#06284d', '#0b5a8f'], far: '#0a3d6b', gt: '#4adfff', gb: '#123a63', bk: '#2a86c9', ac: '#8ef0ff', en: '#8aff6a', b: [0, 0, 3], w: [.45, .15, .20, .20], ek: ['walker', 'flyer'] },
@@ -291,7 +295,7 @@ const TH = {
   boss:    { nm: 'ボス', ic: '👑', sky: ['#0a0a14', '#3a0f4a'], far: '#1a0a2a', gt: '#ffffff', gb: '#20123a', bk: '#5a2a8a', ac: '#ff4a7a', en: '#ff3a5a', b: [4, 4, 4], w: [.25, .25, .20, .30], ek: ['walker', 'shell', 'flyer', 'spiky'] },
 };
 const MAP = [
-  { id: 0, nm: '始まりのハラッパ', th: 'plains', nx: [1, 2], x: 26, y: 80 },
+  { id: 0, nm: '始まりの原っぱ', th: 'plains', nx: [1, 2], x: 26, y: 80 },
   { id: 1, nm: 'ビットの森', th: 'forest', nx: [3, 4], x: 66, y: 48 },
   { id: 2, nm: 'サーキット洞窟', th: 'cave', nx: [4, 5], x: 66, y: 112 },
   { id: 3, nm: 'スカイタワー', th: 'sky', nx: [6], x: 108, y: 26 },
@@ -432,7 +436,7 @@ const ACH = [
 ];
 function checkAch() { for (const a of ACH) if (!S.ach.includes(a.id) && a.t()) { S.ach.push(a.id); showMsg('🏅 称号「' + a.nm + '」ゲット！', 2600); } }
 const ITEMS = [
-  { id: 'seed', nm: '日だまりのタネ', ic: '🌱', hint: 'ハラッパの 秘密ルート（階段の先の 高い足場）に ある', from: 4, to: 19 },
+  { id: 'seed', nm: '日だまりのタネ', ic: '🌱', hint: '原っぱの 秘密ルート（階段の先の 高い足場）に ある', from: 4, to: 19 },
   { id: 'ice', nm: '氷のかけら', ic: '❄️', hint: 'サーキット洞窟を ノーダメージで クリア', from: 9, to: 17 },
   { id: 'wind', nm: '風の羽', ic: '🪶', hint: 'スカイタワーを 立ち止まらず 一気に走り抜けて クリア', from: 8, to: 18 },
   { id: 'fire', nm: '炎のコア', ic: '🔥', hint: 'ルート火山で 敵を 2体 倒して クリア', from: 5, to: 15 },
@@ -949,11 +953,12 @@ function drawRun(dt) {
   alpha(.12, () => { for (let y = 96; y < 128; y += 6) rect(0, y, VW, 1, th.ac); });
   for (let i = 0; i < 18; i++) { const x = (((i * 53) % 256 - cam * .15) % 256 + 256) % 256, y = (i * 31 + t * (8 + i % 5 * 4)) % 128; alpha(.4, () => rect(x, y, 1, 2, th.ac)); }
   if (!inRoom) for (let i = 0; i < 8; i++) { const w = 18 + (i * 7) % 16, h = 30 + (i * 37) % 46, x = ((i * 70 - cam * .35) % 560 + 560) % 560 - 40; rect(x, 128 - h, w, h, th.far); alpha(.5, () => { rect(x + 3, 128 - h + 6, 2, 2, th.ac); rect(x + w - 6, 128 - h + 14, 2, 2, th.ac); }); }
+  digitalBG(th);
   const c0 = Math.floor(cam / T), c1 = c0 + 17;
   for (let r = 0; r < ROWS; r++) for (let c = c0; c <= c1; c++) {
     if (c >= LW) break; const v = G[r][c]; if (!v || v === 3) continue; const x = c * T - cam, y = r * T;
     if (v === 1) {
-      if (r === GROUND) { rect(x, y, T, T, th.gb); rect(x, y, T, 3, th.gt); alpha(.35, () => { rect(x, y + 3, T, 1, '#000'); rect(x + 3, y + 8, 7, 1, th.ac); rect(x + 10, y + 8, 1, 4, th.ac); rect(x + 9, y + 12, 3, 1, th.ac); }); }
+      if (r === GROUND) { rect(x, y, T, T, th.gb); rect(x, y, T, 3, th.gt); alpha(.45, () => rect(x, y - 1, T, 1, th.gt)); if (Math.floor((c * T - t * 48) / 16) % 7 === 0) rect(x, y, T, 1, '#fff'); alpha(.3, () => { rect(x + 2, y + 5, 1, 1, '#fff'); rect(x + 13, y + 13, 1, 1, '#fff'); }); alpha(.35, () => { rect(x, y + 3, T, 1, '#000'); rect(x + 3, y + 8, 7, 1, th.ac); rect(x + 10, y + 8, 1, 4, th.ac); rect(x + 9, y + 12, 3, 1, th.ac); }); }
       else { rect(x, y, T, T, th.gb); alpha(.35, () => { rect(x, y, T, T, '#000'); rect(x + 2, y + 4, 1, 6, th.ac); rect(x + 2, y + 4, 6, 1, th.ac); rect(x + 11, y + 10, 3, 3, th.ac); }); }
     } else if (v === 6) {
       rect(x, y, T, T, '#2fbf6a'); rect(x, y, T, 4, '#7dffb5'); rect(x, y, 1, T, '#1d8a4a'); rect(x + T - 1, y, 1, T, '#1d8a4a'); rect(x + 4, y + 5, 2, 9, '#58e08a');
@@ -976,8 +981,19 @@ function drawRun(dt) {
     drawImg(img, sx, sy, 1, p.face < 0);
     if (p.star > 0) alpha(.35, () => rect(sx + 2, sy + 2, 12, 14, '#ffe14d'));
   }
-  drawParts(dt, cam);
+  drawParts(dt, cam); scanlines();
 }
+function digitalBG(th) {
+  alpha(.1, () => { for (let x = -(Math.floor(cam * .5) % 16); x < VW; x += 16) rect(x, 0, 1, 128, th.ac); for (let y = 8; y < 128; y += 16) rect(0, y, VW, 1, th.ac); });
+  ctx.save(); ctx.font = 'bold 7px monospace'; ctx.fillStyle = th.ac;
+  for (let i = 0; i < 16; i++) {
+    const x = ((i * 37 + 5 - cam * .22) % 272 + 272) % 272 - 8, y0 = (t * (16 + i % 4 * 7) + i * 29) % 150 - 10;
+    for (let j = 0; j < 4; j++) { ctx.globalAlpha = .5 - j * .12; ctx.fillText(((Math.floor(t * 2 + i * 3 + j)) % 3) ? '1' : '0', x, y0 - j * 7); }
+  }
+  ctx.restore();
+  if (!inRoom) { alpha(.25, () => { rect(0, 126, VW, 1, th.ac); rect(0, 118, VW, 1, th.ac); }); for (let i = 0; i < 6; i++) { const x = ((i * 90 - cam * .6 + t * 30) % 300 + 300) % 300 - 20; alpha(.6, () => rect(x, 126, 10, 1, '#fff')); } }
+}
+function scanlines() { ctx.save(); ctx.globalAlpha = .08; ctx.fillStyle = '#000'; for (let y = 0; y < VH; y += 2) ctx.fillRect(0, y, VW, 1); ctx.restore(); }
 function drawGoal() {
   const th = curTh, px = poleX() - cam, g = goal, fy = g ? g.flagY : POLE_TOP + 4;
   /* 階段の先に ポール */
