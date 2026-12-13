@@ -17,6 +17,13 @@ body{background:radial-gradient(circle at 50% 0,#2e2a3a,#14121a 70%)}
 #brand{display:flex;align-items:center;gap:7px;min-height:36px;color:#fff5dd;flex:none}
 #brand img{width:36px;height:36px;image-rendering:pixelated}
 #brand span{font-family:system-ui,sans-serif;font-size:27px;line-height:1.1;font-style:italic;font-weight:1000;letter-spacing:-.045em;paint-order:stroke fill;-webkit-text-stroke:3px #362239;text-shadow:2px 3px 0 #802b33}
+#backupBtn{margin-left:auto;padding:4px 8px;min-height:34px;border:2px solid var(--ink);border-radius:3px;background:var(--lcd);color:var(--ink);font-size:11px;font-weight:900;white-space:nowrap}
+#backupBtn[data-save="conflict"],#backupBtn[data-save="unavailable"]{background:#ffd48c}
+.backup-tools{display:grid;gap:8px}
+.backup-tools .act{width:100%;margin:0;min-height:42px}
+.backup-tools input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.backup-info{background:var(--lcd);color:var(--ink);border:2px solid var(--ink);padding:8px;line-height:1.45;overflow-wrap:anywhere}
+
 #top{display:flex;justify-content:space-between;align-items:stretch;gap:6px;font-weight:800;font-size:13px}
 #top .pill{display:flex;align-items:center;gap:6px;background:var(--lcd);color:var(--ink);border:3px solid var(--ink);border-radius:2px;padding:3px 9px;font-family:ui-monospace,Menlo,monospace;box-shadow:inset 2px 2px 0 #b5cca6,inset -2px -2px 0 #7f9a70}
 #top .pill img{width:15px;height:15px;image-rendering:pixelated}
@@ -50,10 +57,20 @@ button.act.go img{width:26px!important;height:26px!important}
 button.act:disabled{opacity:.5}
 #mapp,#dexp,#pp{display:none;flex:1;overflow:auto;color:var(--ink)}
 #mapp h3,#dexp h3,#pp h3{margin:2px 0 8px;font-size:15px;color:var(--cream);text-align:center;text-shadow:2px 2px 0 var(--caseD);letter-spacing:.1em}
-.node{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--cream);border:3px solid var(--ink);border-radius:2px;color:var(--ink);padding:10px 12px;margin-bottom:9px;font-size:15px;font-weight:900;box-shadow:3px 3px 0 var(--caseD)}
-.node:active{background:var(--gold);transform:translate(2px,2px);box-shadow:1px 1px 0 var(--caseD)}
-.node small{display:block;font-weight:700;font-size:11px;color:#6a5a3a;margin-top:2px;line-height:1.4}
-.node .ic{font-size:24px}
+#choices{display:grid;gap:9px;padding:0 4px 5px 0}
+.node{display:grid;grid-template-columns:42px minmax(0,1fr);align-items:start;gap:8px;width:100%;text-align:left;background:var(--cream);border:3px solid var(--ink);border-left:6px solid var(--stage-color);border-radius:2px;color:var(--ink);padding:9px 10px;font-size:14px;font-weight:900;box-shadow:3px 3px 0 var(--caseD)}
+.node:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--caseD)}
+.node:focus-visible,#choices .act:focus-visible{outline:2px solid #fff2b7;outline-offset:-2px}
+.node .ic{display:grid;place-items:center;width:42px;height:42px;background:var(--stage-sky);border:2px solid var(--ink)}
+.node .ic img{width:32px;height:32px;object-fit:contain;image-rendering:pixelated}
+.node .nodeBody{display:grid;gap:4px;min-width:0;line-height:1.35}
+.node .nodeHead,.node .nodeMeta{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap}
+.node .nodeNumber{font:900 10px ui-monospace,Menlo,monospace;background:var(--stage-sky);color:#fff5db;padding:3px 5px;border-radius:2px}
+.node .nodeGuide,.node .nodeFood,.node .nodeHint,.node .nodeMeta{display:block;font-size:11px;font-weight:700}
+.node .nodeMeta{display:flex;color:#514229}
+.node .nodeHint{color:#574320}
+.node .nodeBonus{background:#fde49b;color:#503414;padding:1px 4px;border-radius:2px}
+@media(max-width:350px){.node{grid-template-columns:34px minmax(0,1fr);padding:7px;gap:6px}.node .ic{width:34px;height:34px}.node .ic img{width:26px;height:26px}}
 .drow{margin-bottom:8px}
 .drow .lb{font-size:11px;color:var(--cream);margin:0 0 4px;font-weight:800;text-shadow:1px 1px 0 var(--caseD)}
 .cards{display:flex;flex-wrap:wrap;gap:6px}
@@ -103,15 +120,38 @@ button.sm2{padding:8px 10px!important;font-size:12px!important;border-radius:6px
 #run .dp button{width:min(17vw,74px);height:min(17vw,74px)}
 #run .dp #bD{width:min(13vw,58px);height:min(13vw,58px)}
 #run .dp #bJ{width:min(23vw,106px);height:min(23vw,106px);font-size:min(3.7vw,17px)}
-#run .dp #bSkill{font-size:13px;white-space:pre-line;line-height:1.18;border-color:var(--element,#18161c)}
+#run .dp #bSkill{padding:0;font-size:12px;white-space:pre;line-height:1.18;border-color:var(--element,#18161c)}
 #bSkill:disabled{color:#aba497}
 .gold .chip{background:#382539;color:#ffe49a;border:3px double #ffc342}
 body.paneling #pp{display:flex;flex-direction:column;min-height:0}
 #ppB{min-height:0;overflow-y:auto;padding:0 4px 4px 0}
 #ppBack{flex:none}
 #runNote{display:none}
-body.running #runNote{display:flex;align-items:center;gap:9px;align-self:center;background:var(--lcd);color:var(--ink);border:3px solid #0e0d14;box-shadow:inset 2px 2px #b5cca6,inset -2px -2px #7f9a70;padding:7px 12px;font:800 12px/1.5 monospace}
-#runNote img{width:22px;image-rendering:pixelated}
+body.running #runNote{display:grid;gap:4px;align-self:center;width:min(94%,440px);flex:none;background:var(--lcd);color:var(--ink);border:3px solid #0e0d14;box-shadow:inset 2px 2px #b5cca6,inset -2px -2px #7f9a70;padding:7px 10px;font:800 12px/1.35 system-ui,sans-serif}
+.runStatus{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
+#runNote img{width:16px;image-rendering:pixelated}
+#stageSkill,#stageAssist{background:rgba(24,54,46,.12);padding:1px 5px;border-radius:2px}
+#stageAssist[hidden],#runTrack[hidden]{display:none}
+#runTrack{width:100%;height:8px;appearance:none;-webkit-appearance:none;border:0;background:#2b3e36;display:block}
+#runTrack::-webkit-progress-bar{background:#2b3e36}
+#runTrack::-webkit-progress-value{background:#f8ce63}
+#runTrack::-moz-progress-bar{background:#f8ce63}
+#runTip{color:#26392d}
+#runResult[hidden]{display:none}
+#runResult{position:fixed;inset:0;z-index:10;background:#100e17d9;display:grid;place-items:center;padding:14px}
+#runResultCard{background:var(--cream);color:var(--ink);border:4px solid var(--ink);box-shadow:0 0 0 3px var(--gold),0 8px 0 #111019;width:min(100%,380px);max-height:calc(100dvh - 32px);overflow:auto;padding:12px;display:grid;gap:10px;box-sizing:border-box}
+#resultName{font-size:17px;line-height:1.25;margin:0}
+#resultMeta{color:#523d35;font-size:12px;font-weight:800}
+#resultFacts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+#resultFacts div{background:#d6dcae;border:2px solid #405342;text-align:center;padding:4px;font-size:11px}
+#resultFacts strong{display:block;font-size:15px}
+#resultReward,#resultNext{font-size:12px;font-weight:750}
+#resultActions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#resultActions button{font-size:12px;padding:8px 4px;min-height:44px}
+#resultGo{background:var(--gold)}
+#pack .slotFound{background:#bdd5a5}
+#slots .slotMark{display:block;font-size:10px;color:#334b36}
+body.running #pack[data-room="true"]{display:none}
 @media(max-height:490px){body.running #runNote{display:none}}
 .ingredient{width:38px;height:38px;image-rendering:pixelated}
 .crop{color:#346343;margin-top:3px}
@@ -148,6 +188,13 @@ body:not(.running,.mapping,.dexing,.paneling) #wrap{flex:none}
   body.running #run{flex:none;margin-top:auto}
   body.running #runNote{margin-bottom:auto}
 }
+@media(min-height:510px) and (max-height:589px){
+  body.running #pack{display:block;align-self:center;width:min(94%,440px);background:var(--case);padding:4px 6px;border:2px solid #0e0d14}
+  #pack header{padding-bottom:3px}
+  #slots div{padding:2px 0}
+  #slots img{height:19px;width:26px;margin-bottom:0}
+  #clue{padding-top:4px}
+}
 #pack header,#slots{display:flex;justify-content:space-between;align-items:center}
 #pack header{padding:0 4px 7px;font-size:12px;letter-spacing:.06em;font-weight:800}
 #slots{gap:6px}
@@ -159,7 +206,7 @@ body:not(.running,.mapping,.dexing,.paneling) #wrap{flex:none}
 </head>
 <body>
 <div id="app">
-  <div id="brand"><img id="brandIcon" alt="" width="36" height="36"><span>Pokoran</span></div>
+  <div id="brand"><img id="brandIcon" alt="" width="36" height="36"><span>Pokoran</span><button id="backupBtn" type="button">セーブ</button></div>
   <div id="top"><span class="pill"><img id="icBit" alt=""><span id="coins">0</span></span><span id="gname">ポコラン</span><span class="pill">CLEAR <span id="lvl">0</span></span></div>
   <div id="wrap">
     <canvas id="cv" width="256" height="160"></canvas>
@@ -195,13 +242,27 @@ body:not(.running,.mapping,.dexing,.paneling) #wrap{flex:none}
     <button class="act" id="dexBack" style="width:100%">とじる</button>
   </div>
   <div id="pp"><h3 id="ppT"></h3><div id="ppB"></div><button class="act" id="ppBack" style="width:100%;margin-top:6px">とじる</button></div>
-  <div id="runNote"><img data-ic="flag" alt=""><span id="stageInfo"></span></div>
+  <section id="runNote" aria-label="冒険の進行">
+    <div class="runStatus"><img data-ic="flag" alt=""><span id="stageInfo"></span><span id="stageSkill"></span><span id="stageAssist" hidden></span></div>
+    <progress id="runTrack" value="0" max="100" aria-label="現在の位置"></progress>
+    <small id="runTip"></small>
+  </section>
   <div id="pack"><header><b id="zone"></b><span id="capacity"></span></header><div id="slots"></div><div id="clue"></div></div>
   <div id="run">
     <div class="dp"><button id="bL">◀</button><button id="bR">▶</button><button id="bD">▼</button></div>
     <div class="dp"><button id="bSkill" aria-label="技">技</button><button id="bJ">ジャンプ</button></div>
   </div>
   <div id="reset"><span id="rs">最初からやり直す</span></div>
+</div>
+<div id="runResult" hidden>
+  <section id="runResultCard" role="dialog" aria-modal="true" aria-labelledby="resultName">
+    <div id="resultMeta"></div>
+    <h2 id="resultName"></h2>
+    <div id="resultFacts"></div>
+    <div id="resultReward"></div>
+    <div id="resultNext"></div>
+    <div id="resultActions"><button class="act" id="resultHome">育成に戻る</button><button class="act" id="resultGo">次のステージ</button></div>
+  </section>
 </div>
 <script>
 'use strict';
@@ -426,24 +487,100 @@ const setLb = (id, txt, ic) => { const b = $(id), l = b.querySelector('.lb'); if
 
 /* ====================== セーブ ====================== */
 const KEY = 'pokoran2';
+const SAVE_BACKUP = KEY+'.backup';
+const SAVE_PREVIOUS = KEY+'.previous';
+const SAVE_MANUAL = KEY+'.manual';
 const newGrowth = () => ({home:0,adventure:0,homeDay:'',adventureDay:''});
 const mkDef = () => ({ coins: 10, exp: 0, form: 0, str: 1, spd: 1, int: 1, hunger: 80, energy: 80, joy: 70, care: 70, clears: 0, loop: 0, at: -1, vis: [], dex: [0], sleeping: false, t: 0,
-  ver: 5, family:0, paint:{}, pantry:{}, found:[], recipes:[], trails:[], table:{}, supplies: {}, owned: [], outfit: [], retry: null, day0: '', lastDay: '', streak: 0, stamps: [], dexp: 0, mis: { d: '', p: {}, done: {}, all: false }, inv: {}, ach: [], kills: 0, noHit: 0, secret: 0, bossWin: 0, ultDay: 0, growth: newGrowth(), pendingEvo: null });
-let S;
-try { S = Object.assign(mkDef(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { S = mkDef(); }
+  ver: 5, family:0, paint:{}, pantry:{}, found:[], recipes:[], trails:[], table:{}, supplies: {}, owned: [], outfit: [], retry: null, day0: '', lastDay: '', streak: 0, stamps: [], dexp: 0, mis: { d: '', p: {}, done: {}, all: false }, inv: {}, ach: [], kills: 0, noHit: 0, secret: 0, bossWin: 0, ultDay: 0, growth: newGrowth(), pendingEvo: null, saveGeneration: 0 });
+const isRecord = value => !!value && typeof value==='object' && !Array.isArray(value);
+const saveDate = value => typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
+const isIndex = (value,limit) => Number.isInteger(value) && value>=0 && value<limit;
+function saveMap(value,test) {
+  return isRecord(value) ? Object.fromEntries(Object.entries(value).filter(([key,item])=>
+    !['__proto__','prototype','constructor'].includes(key) && test(key,item))) : {};
+}
+function decodeSave(raw) {
+  let data;
+  try { data=typeof raw==='string'?JSON.parse(raw):raw; } catch { return null; }
+  if (!isRecord(data) || !isIndex(data.form,FORMS.length)) return null;
+  const state=mkDef();
+  for (const key of Object.keys(state)) {
+    const value=data[key], fallback=state[key];
+    if (typeof fallback==='number' && Number.isFinite(value) && value>=0) state[key]=value;
+    if (typeof fallback==='boolean' && typeof value==='boolean') state[key]=value;
+  }
+  const list=(key,test)=>Array.isArray(data[key]) ? [...new Set(data[key].filter(test))] : state[key];
+  for (const key of ['vis','recipes','trails']) state[key]=list(key,v=>isIndex(v,MAP.length));
+  state.dex=list('dex',v=>isIndex(v,FORMS.length));
+  state.found=list('found',v=>isIndex(v,18));
+  for (const key of ['owned','outfit','ach']) state[key]=list(key,v=>typeof v==='string' && v.length<=40);
+  state.stamps=list('stamps',saveDate);
+  state.family=isIndex(data.family,5)?data.family:0;
+  state.at=isIndex(data.at,MAP.length)?data.at:-1;
+  state.saveGeneration=Number.isSafeInteger(data.saveGeneration) && data.saveGeneration>=0 ? data.saveGeneration : 0;
+  for (const key of ['clears','loop','streak']) state[key]=Math.trunc(state[key]);
+  for (const key of ['day0','lastDay']) state[key]=saveDate(data[key]);
+  const nonnegative=(key,value)=>Number.isFinite(value) && value>=0;
+  for (const key of ['supplies','pantry','inv']) state[key]=saveMap(data[key],nonnegative);
+  state.paint=Object.fromEntries(Object.entries(saveMap(data.paint,(key,value)=>/^[0-4]-\d{1,2}$/.test(key)&&isRecord(value))).map(([key,pixels])=>
+    [key,saveMap(pixels,(pixel,color)=>/^\d{1,3}$/.test(pixel)&&Number(pixel)<256&&typeof color==='string'&&/^(?:\.|#[\da-f]{3}(?:[\da-f]{3})?)$/i.test(color))]));
+  if (saveDate(data.table?.day) && isIndex(data.table.wish,MAP.length)) {
+    state.table={day:data.table.day,wish:data.table.wish,count:Math.max(0,Math.min(3,Math.trunc(Number(data.table.count)||0))),done:data.table.done===true};
+  }
+  if (saveDate(data.mis?.d)) {
+    state.mis={d:data.mis.d,p:saveMap(data.mis.p,nonnegative),done:saveMap(data.mis.done,(_,v)=>v===true||v===1),all:data.mis.all===true};
+  }
+  for (const kind of ['home','adventure']) {
+    const days=data.growth?.[kind];
+    if (Number.isSafeInteger(days) && days>=0) state.growth[kind]=days;
+    state.growth[kind+'Day']=saveDate(data.growth?.[kind+'Day']);
+  }
+  const retry=data.retry, pending=data.pendingEvo;
+  if (isIndex(retry?.node,MAP.length) && Number.isFinite(retry.x) && retry.x>=0 && Number.isInteger(retry.clears) && retry.clears>=0) {
+    state.retry={node:retry.node,x:retry.x,clears:retry.clears};
+  }
+  if (pending?.from===state.form && isIndex(pending.to,FORMS.length) && (pending.item===null || typeof pending.item==='string')) {
+    state.pendingEvo={from:pending.from,to:pending.to,item:pending.item};
+  }
+  if (isRecord(data.sea)) state.sea={...data.sea,dex:saveMap(data.sea.dex,nonnegative)};
+  return state;
+}
+function readLocalSaves() {
+  const candidates=[SAVE_BACKUP,KEY,SAVE_PREVIOUS].map(key=>{
+    const raw=localStorage.getItem(key);
+    return {key,raw,state:decodeSave(raw)};
+  });
+  const valid=candidates.filter(entry=>entry.state);
+  valid.sort((a,b)=>b.state.saveGeneration-a.state.saveGeneration ||
+    (a.state.saveGeneration===0?(b.state.t-a.state.t):0));
+  return valid[0]||{raw:null,state:null,corrupt:candidates.some(entry=>entry.raw!==null)};
+}
+let readSave, saveStatus='normal';
+try {
+  readSave=readLocalSaves();
+  if (readSave.corrupt) saveStatus='unavailable';
+} catch { saveStatus='unavailable'; }
+let S=readSave?.state||mkDef(), lastLocalSave=readSave?.raw||null;
+if (readSave?.state && readSave.key!==KEY) {
+  try {
+    if (localStorage.getItem(KEY)!==readSave.raw) saveStatus='recovered';
+  } catch { saveStatus='unavailable'; }
+}
 function keepMeals(table, other) {
   if (!table?.day || table.day!==other?.day) return;
   table.count=Math.max(table.count||0,other.count||0);
   table.done=!!(table.done||other.done);
 }
 function syncMeals(){
-  try { keepMeals(S.table,JSON.parse(localStorage.getItem(KEY))?.table); } catch {}
+  try { keepMeals(S.table,readLocalSaves().state?.table); } catch {}
 }
 function mergeSave(a, b) {
   const r = Object.assign(mkDef(), a), u = (x, y) => [...new Set([...(x || []), ...(y || [])])];
   // 進化の保留と育て方は、現在の形態を選んだ側の記録にそろえる。
   r.growth = {...newGrowth(),...a.growth};
   r.pendingEvo = a.pendingEvo?.from === r.form ? {...a.pendingEvo} : null;
+  r.saveGeneration = Math.max(a.saveGeneration||0,b.saveGeneration||0);
   r.owned = u(a.owned,b.owned);
   // 消費済みの道具を復活させない。残高と所持品は同じ記録から採用。
   const recent=(b.t||0)>(a.t||0)?b:a;
@@ -471,7 +608,43 @@ function fixDex() {
   for(const id of [...(S.vis||[]),S.at]) if(id>=0&&!S.trails.includes(id)) S.trails.push(id);
    if (!Array.isArray(S.dex)) S.dex = [0]; if (!S.dex.includes(S.form)) S.dex.push(S.form); if (!S.dex.includes(0)) S.dex.push(0); }
 fixDex();
-function save() { syncMeals(); S.ver=5; S.t = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+function commitLocalSave(state, intent='play') {
+  try {
+    const previous=readLocalSaves();
+    if (intent==='play' && previous.corrupt) { saveStatus='unavailable'; return false; }
+    if (intent==='play' && (saveStatus==='conflict' || previous.raw!==lastLocalSave)) {
+      saveStatus='conflict';
+      return false;
+    }
+    if (intent==='play') keepMeals(state.table,previous.state?.table);
+    if (intent==='restore' && previous.raw) localStorage.setItem(SAVE_MANUAL,previous.raw);
+    const stamp={ver:5,t:Date.now(),saveGeneration:(previous.state?.saveGeneration||0)+1};
+    const raw=JSON.stringify({...state,...stamp});
+    localStorage.setItem(KEY,raw);
+    lastLocalSave=raw;
+    Object.assign(state,stamp);
+    if (intent==='reset') {
+      try {
+        for (const key of [SAVE_PREVIOUS,SAVE_BACKUP,SAVE_MANUAL]) localStorage.removeItem(key);
+      } catch {}
+    } else if (previous.raw) {
+      try { localStorage.setItem(SAVE_PREVIOUS,previous.raw); } catch {}
+    }
+    try { localStorage.setItem(SAVE_BACKUP,raw); } catch {}
+    if (saveStatus!=='recovered' || intent!=='play') saveStatus='normal';
+    return true;
+  } catch {
+    saveStatus='unavailable';
+    return false;
+  }
+}
+function save() { return commitLocalSave(S); }
+function restoreLocalSave(record) {
+  const state=decodeSave(record);
+  if (!state || !commitLocalSave(state,'restore')) return false;
+  S=state;
+  return true;
+}
 const score = s => (s.clears || 0) * 1000 + (s.loop || 0) * 100000 + (s.exp || 0);
 function decay(sec) {
   if (S.sleeping) { S.energy += sec * 1.5; S.hunger -= sec * 0.006; }
@@ -496,14 +669,14 @@ let DB = null, UID = null, cloudOK = false, lastCloud = '';
     UID = await user.id(); DB = db;
     const snap = await DB.doc('data/users/' + UID + '/save').get();
     if (snap.exists) {
-      const cs = JSON.parse(snap.data().json);
-      if (mode === 'care') { const cw = score(cs) > score(S); S = cw ? mergeSave(cs, S) : mergeSave(S, cs); clearArtCache(); fixDex(); rollDay(); ui(); if (cw) showMsg('クラウドの 記録を 読み込んだよ', 2500); }
+      const cs = decodeSave(snap.data().json);
+      if (cs && mode === 'care') { const cw = score(cs) > score(S); S = cw ? mergeSave(cs, S) : mergeSave(S, cs); clearArtCache(); fixDex(); rollDay(); ui(); if (cw) showMsg('クラウドの 記録を 読み込んだよ', 2500); }
     }
     cloudOK = true;
   } catch (e) {}
 })();
 function cloudSave() {
-  if (!DB || !cloudOK) return; const j = JSON.stringify(S); if (j === lastCloud) return; lastCloud = j;
+  if (!DB || !cloudOK || saveStatus==='conflict') return; const j = JSON.stringify(S); if (j === lastCloud) return; lastCloud = j;
   try { DB.doc('data/users/' + UID + '/save').set({ json: j, t: Date.now() }); } catch (e) {}
 }
 
@@ -588,6 +761,76 @@ function openPanel(title, build) {
   mode = 'panel'; kitchenPage=null; document.body.classList.remove('dexing'); $('ppT').textContent = title; const b = $('ppB'); b.textContent = ''; build(b); document.body.classList.add('paneling'); $('msg').className = '';
 }
 $('ppBack').onclick = () => { mode = 'care'; document.body.classList.remove('paneling'); ui(); };
+function exportBackup() {
+  const payload={game:'Pokoran',format:1,record:S};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(payload)],{type:'application/json'}));
+  const link=el('a');
+  link.href=url; link.download='Pokoran-save-'+todayStr()+'.json';
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+function openSavePanel() {
+  openPanel('セーブとバックアップ',box=>{
+    const status=el('div','backup-info');
+    status.setAttribute('role','status');
+    const guidance={
+      normal:'このブラウザに自動保存。更新後も同じ家族用URLを開くと続きから遊べるよ。',
+      recovered:'前の自動保存から記録を復元したよ。',
+      conflict:'別のタブで記録が更新されたよ。この画面の記録を書き出してから、最新版を読み直せるよ。',
+      unavailable:'このブラウザへ自動保存できなかったよ。今の記録をファイルに書き出してね。'
+    };
+    status.textContent=guidance[saveStatus]||guidance.normal;
+    const actions=el('div','backup-tools');
+    const download=el('button','act','今の記録を書き出す');
+    download.onclick=exportBackup;
+    const restore=el('button','act','ファイルから読み込む');
+    const input=el('input'); input.type='file';input.accept='.json,application/json';input.tabIndex=-1;
+    const confirm=el('div','backup-tools');
+    function offerRestore(record) {
+      confirm.textContent='';
+      if (!record) {
+        status.textContent='ポコランのセーブを読み込めなかったよ。書き出したJSONファイルを選んでね。';
+        return;
+      }
+      status.textContent='読み込む記録　クリア '+record.clears+' 面・発見 '+record.dex.length+' 種。今の記録と入れ替えるよ。';
+      const apply=el('button','act','この記録で再開する');
+      apply.onclick=()=>{
+        if (restoreLocalSave(record)) location.reload();
+        else status.textContent='記録を入れ替えられなかったよ。今の記録をファイルで保管してね。';
+      };
+      const cancel=el('button','act','読み込みを取り消す');cancel.onclick=openSavePanel;
+      confirm.append(apply,cancel);
+    }
+    restore.onclick=()=>input.click();
+    input.onchange=async()=>{
+      const file=input.files[0];input.value='';
+      if (!file) return;
+      try {
+        if(file.size>1024*1024) return offerRestore(null);
+        const data=JSON.parse(await file.text());
+        if (!box.contains(input)) return;
+        offerRestore(data?.game==='Pokoran'&&data.format===1?decodeSave(JSON.stringify(data.record)):null);
+      } catch { offerRestore(null); }
+    };
+    actions.append(download,restore,input);
+    try {
+      const previous=decodeSave(localStorage.getItem(SAVE_MANUAL));
+      if(previous){
+        const undo=el('button','act','読み込み前の記録に戻す');
+        undo.onclick=()=>offerRestore(previous);
+        actions.append(undo);
+      }
+    } catch {}
+    if (saveStatus==='conflict') {
+      const reload=el('button','act','保存済みの最新版を開き直す');
+      reload.onclick=()=>location.reload();
+      actions.append(reload);
+    }
+    box.append(status,el('div','note','端末を替えるときは、書き出したファイルを新しい端末で読み込んでね。'),actions,confirm);
+  });
+}
+$('backupBtn').onclick=()=>{if(mode==='care') openSavePanel()};
+
 const CATALOG=[
   ['guard','お守り',25,'敵の攻撃を1回防ぐ。落下には無効。','bag'],
   ['flag','追加の中間旗',20,'次の面で再開地点が1つ増える。','flag'],
@@ -1131,7 +1374,7 @@ function placeCoinsInOpenSpace(endCol) {
 function solid(c, r) { if (r < 0 || r >= ROWS) return false; if (c < 0 || c >= LW) return true; const v = G[r][c]; return v > 0 && v !== 3; }
 
 /* ====================== 状態・入力 ====================== */
-let mode = 'care', t = 0, cam = 0, evoT = 0, evoFrom = 0, evoTo = 0, clearT = 0, goal = null;
+let mode = 'care', t = 0, cam = 0, evoT = 0, evoFrom = 0, evoTo = 0, runResult = null, goal = null;
 let P1, keys = { l: 0, r: 0, j: 0, d: 0 }, parts = [];
 const F = () => FORMS[S.form];
 const has = a => F().ab.includes(a);
@@ -1408,15 +1651,15 @@ function packView(zone,count,slots,hint) {
   $('zone').textContent=zone; $('capacity').textContent=count; $('clue').textContent=hint;
   const row=$('slots'); row.textContent='';
   for(const [url,name,dim] of slots) {
-    const cell=el('div'),img=el('img',dim?'unknown':'');
-    img.src=url;img.alt='';cell.append(img,el('span',null,name));row.append(cell);
+    const cell=el('div',dim?'':'slotFound'),img=el('img',dim?'unknown':'');
+    img.src=url;img.alt='';cell.append(img,el('span',null,name),el('small','slotMark',dim?'未回収':'回収済'));row.append(cell);
   }
 }
 function showForage() {
   const loot=RS.harvest;
   packView(curNode.nm,'食材 '+loot.filter(q=>q.got).length+'/3',
     loot.map(q=>[foodURL[q.id],q.got?foodName(q.id):q.id>=9?'金の食材':foodName(q.id),!q.got]),
-    loot[2].got?'金の食材を発見！ 食卓で料理に使えるよ':'金の？は'+rareHint(curNode.id)+'　下から叩こう');
+    loot.every(q=>q.got)?'全て回収！ 食卓で料理に使えるよ':loot[2].got?'金の食材は回収済み':'金の？は'+rareHint(curNode.id)+'　下から叩こう');
 }
 function drawHarvest() {
   for(const q of RS.boxes) {
@@ -1456,9 +1699,10 @@ $('aSleep').onclick = () => { S.sleeping = !S.sleeping; showMsg(S.sleeping ? '�
 let rsT = 0;
 $('rs').onclick = () => {
   if (!rsT) { $('rs').textContent = 'もう一度おすと 全部消えるよ'; rsT = setTimeout(() => { rsT = 0; $('rs').textContent = '最初からやり直す'; }, 3500); return; }
-  try { localStorage.removeItem(KEY); } catch (e) {}
+  const fresh=mkDef();
+  if (!commitLocalSave(fresh,'reset')) return showMsg('保存できないため、最初からの操作は中止しました。',2500);
   try { if (DB && cloudOK) DB.doc('data/users/' + UID + '/save').delete(); } catch (e) {}
-  S = mkDef(); clearArtCache(); rollDay(); lastCloud = ''; rsT = 0; $('rs').textContent = '最初からやり直す'; mode = 'care'; ui(); showMsg('初めから！');
+  S = fresh; clearArtCache(); rollDay(); lastCloud = ''; rsT = 0; $('rs').textContent = '最初からやり直す'; mode = 'care'; ui(); showMsg('初めから！');
 };
 
 /* ====================== 進化図鑑 ====================== */
@@ -1511,20 +1755,48 @@ $('aGo').onclick = () => {
 
   openMap();
 };
+const STAGE_GUIDE = [
+  '小さな段差でジャンプを練習。階段の先に秘密の入り口がある。',
+  '段差を渡って森の奥へ。白いハテナ箱のスターで敵を突破。',
+  '天井が低く、先が暗い。足元を見ながら短くジャンプ。',
+  '雲の端から跳び、着地してから次の雲へ。',
+  '飛び石の端から次の足場へジャンプ。',
+  '噴気口と敵を一つずつ越える。敵を倒すと進化の手がかり。',
+  '土管を足場に進む。ハテナ箱のスターを探そう。',
+  '橋は乗ると崩れる。立ち止まらず向こう岸へ。',
+  'ホストの頭が狙い目。攻撃の間に上から踏もう。'
+];
+function makeStageCard(node, favorite, bonus) {
+  const {id,th}=node, theme=TH[th];
+  const card=el('button','node');
+  card.type='button';
+  card.style.setProperty('--stage-color',theme.gt);
+  card.style.setProperty('--stage-sky',theme.sky[0]);
+  const picture=el('span','ic'), img=el('img');
+  img.src=landmarks[id].toDataURL(); img.alt='';
+  picture.append(img);
+  const head=el('span','nodeHead');
+  head.append(el('span','nodeNumber',stageNo(id)),el('span','nn',node.nm));
+  const showLint=id===0 && S.loop===1 && S.bossWin>0;
+  const guide=showLint?'リントの光る足場から上の寄り道へ。地上からも進める。':STAGE_GUIDE[id];
+  const goldKnown=S.found.includes(id+9);
+  const food=(favorite?'★ 大好物　':'食材　')+foodName(id)+(goldKnown?' / '+foodName(id+9):' / 金の食材？');
+  const hint=goldKnown?'金の箱を探すなら '+rareHint(id):'秘密のヒント　金の箱は'+rareHint(id);
+  const meta=el('small','nodeMeta');
+  meta.append(el('span',null,routeLength(node)+'マス'),el('span',null,'クリア報酬 '+bonusText(theme)));
+  if(bonus)meta.append(el('span','nodeBonus','ドロップ2倍'));
+  const body=el('span','nodeBody');
+  body.append(head,el('span','nodeGuide',guide),el('span','nodeFood',food),el('span','nodeHint',hint),meta);
+  card.append(picture,body);
+  card.onclick=()=>startRun(node);
+  return card;
+}
 function openMap() {
   mode = 'map'; document.body.classList.add('mapping'); $('msg').className = '';
   const box = $('choices'); box.textContent = '';
-  const ch = choices(); $('mapp').querySelector('h3').textContent = ch.length > 1 ? '分かれ道！ どっちへ 進む？' : '次の ステージ';
-  ch.forEach(id => {
-    const n = MAP[id], th = TH[n.th], b = document.createElement('button'); b.className = 'node';
-    b.innerHTML = '<span class="ic"></span><span><span class="nn"></span><small></small></span>';
-    b.querySelector('.ic').append(foodImage(id)); b.querySelector('.nn').textContent = stageNo(n.id) + '  ' + n.nm;
-    b.querySelector('small').textContent = n.th === 'boss' ? 'ボスが 待ってる！ 全部 のびる ' + bonusText(th) : 'クリアで ' + bonusText(th);
-    b.querySelector('small').textContent += '　全 ' + routeLength(n) + ' マス';
-    if (n.id === dailyId()) b.querySelector('small').textContent += '  ⭐今日のボーナス：ドロップ2倍';
-    b.querySelector('small').append(el('div','crop',(dailyDish().wish===id?'★ 大好物　':'')+foodName(id)+' / '+foodName(id+9)));
-    b.onclick = () => startRun(n); box.appendChild(b);
-  });
+  const ch=choices(), wish=dailyDish().wish, bonus=dailyId();
+  $('mapp').querySelector('h3').textContent = ch.length > 1 ? '次の行き先を選ぼう' : '次のステージ';
+  for(const id of ch) box.append(makeStageCard(MAP[id],id===wish,id===bonus));
   if (S.loop>=1 && S.bossWin>0 && (S.loop>1||S.at>=0) && !S.owned.includes('lintPin')) {
     const replay=el('button','act','リントの寄り道を探しに行く');
     replay.onclick=()=>startRun(MAP[0],true,true);
@@ -1613,6 +1885,7 @@ function joinLintAtBoss(p) {
 
 function startRun(node,revisit=false,lintReplay=false) {
   if (S.energy <= 0 || S.sleeping) return;
+  hideRunResult();
   genLevel(node);
   const f = F(); P1 = { x: 24, y: GROUND * T - f.h, w: f.w, h: f.h, vx: 0, vy: 0, onGround: true, face: 1, coyote: 0, air2: false, inv: 0, jumping: false, star: 0, hidden: false };
   cam = 0; parts = []; keys.l = keys.r = keys.j = keys.d = 0; goal = null;
@@ -1640,6 +1913,7 @@ function startRun(node,revisit=false,lintReplay=false) {
 }
 let homecoming=0;
 function endRun() {
+  hideRunResult();
   RS.helper = null;
   homecoming = S.energy>0 && RS.harvest.every(q=>q.got) ? t+2.2 : 0;
   mode = 'care'; document.body.classList.remove('running', 'mapping'); cam = 0; parts = []; goal = null; inRoom = false; stash = null; save(); cloudSave(); ui(); }
@@ -1649,6 +1923,11 @@ cv.addEventListener('pointerdown', () => { if (mode === 'evolve' && EVO_T - evoT
 /* ====================== UI ====================== */
 const EXPT = [6, 30, 100, 240];
 function ui() {
+  const b=$('backupBtn');
+  b.dataset.save=saveStatus;
+  const label=saveStatus==='unavailable'||saveStatus==='conflict'?'セーブ確認':'セーブ';
+  if(b.textContent!==label)b.textContent=label;
+  b.hidden=mode!=='care';
   const f = F();
   S.coins = Math.round(S.coins * 10) / 10; $('coins').textContent = Math.floor(S.coins); $('lvl').textContent = S.clears;
   { const dn = dayNum(); $('gname').textContent = 'Day ' + dn + (dn <= 7 ? '/7' : '') + '  🔥' + S.streak; }
@@ -1819,18 +2098,44 @@ function currentSkill() {
   return RS.borrow>0 && !RS.boost ? RS.kind : nativeSkill();
 }
 function boosted() { return RS.borrow>0 && RS.boost && RS.kind===nativeSkill(); }
+const RUN_TIPS = [
+  '踏み台から箱の上へ。緑の？は下から叩こう',
+  '森の段差は、手前で足元を見てから跳ぼう',
+  '暗い場所では、見えた足場を一つずつ',
+  '雲の端まで走って、次の雲へジャンプ',
+  '飛び石の着地を見てから次へ跳ぼう',
+  '噴気口の手前で敵の動きを見よう',
+  '白いスターを取ったら体当たりで進もう',
+  '崩れる橋では止まらず渡り切ろう',
+  'ホストは上から踏める。向きが変わる時が狙い目'
+];
 function skillUI() {
-  const btn=$('bSkill'), kind=currentSkill();
-  btn.disabled=inRoom || !kind || RS.ammo===0 || RS.cool>0;
+  const btn=$('bSkill'), kind=currentSkill(), charged=RS.ammo>0, cooling=RS.cool>0;
+  btn.disabled=inRoom || !kind || !charged || cooling;
   btn.style.setProperty('--element',E_COL[kind]||'#18161c');
   const active=RS.flags.filter(x=>x<=RS.spawn+P1.w/2).length;
-  const hint={炎:'炎・直進',氷:'氷・4秒凍結',電:'電気・2体に連鎖'};
-  const power={炎:'炎・貫通',氷:'氷・大きな氷弾',電:'電気・広い範囲'};
-  const detail=inRoom?'ボーナス部屋':!RS.ammo?'技を使い切った':!kind?(RS.orbs.some(o=>!o.got)?'色つき？で技を借りよう':'使える技なし'):(boosted()?power:hint)[kind];
-  const helperStatus = RS.helper && !inRoom ? (RS.helper.ready ? '　リント 盾あり' : '　リント 同行中') : '';
-  $('stageInfo').textContent='中間旗 '+active+'/'+RS.flags.length+'　'+detail+helperStatus;
+  const orbs=RS.orbs.some(o=>!o.got);
+  const helper=RS.helper && !inRoom ? (RS.helper.ready?'リントの盾 1回':'リント同行中') : '';
+  const room=String(inRoom);
+  if ($('pack').dataset.room!==room) $('pack').dataset.room=room;
+  $('runTrack').hidden=inRoom;
+  $('runTrack').value=clamp(Math.round(100*(P1.x+P1.w/2)/poleX()),0,100);
+  const status=inRoom?'秘密の部屋':'中間旗 '+active+' / '+RS.flags.length;
+  const ability=inRoom?'技はお休み':!charged?'技を使い切った':!kind?(orbs?'色つき？で技を借りよう':'技なし'):(kind+'の技'+(boosted()?'＋':'')+' 残り'+RS.ammo+'回');
+  const tip=inRoom?'床のビットを集めて、出口の土管で ▼':RS.lintDetour&&RS.lintDetourOpen&&!S.owned.includes('lintPin')?'リントの光る足場で、上のバッジへ':RUN_TIPS[curNode.id];
+  setRunLabel('stageInfo',status);
+  setRunLabel('stageSkill',ability);
+  setRunLabel('stageAssist',helper);
+  setRunLabel('runTip',tip);
   const label=kind ? kind+(boosted()?'＋':'')+' ×'+RS.ammo : '技';
-  btn.textContent=label+'\n'+(!kind?(RS.orbs.some(o=>!o.got)?'オーブ':'なし'):RS.cool>0?RS.cool.toFixed(1)+'秒':RS.borrow>0?Math.ceil(RS.borrow)+'秒':'技');
+  const sub=!kind?(orbs?'オーブ':'なし'):cooling?RS.cool.toFixed(1)+'秒':RS.borrow>0?Math.ceil(RS.borrow)+'秒':'技';
+  setRunLabel('bSkill',label+'\n'+sub);
+  btn.setAttribute('aria-label',ability+(cooling?' 再使用まで '+RS.cool.toFixed(1)+'秒':''));
+}
+function setRunLabel(id,value) {
+  const node=$(id);
+  if (node.textContent!==value) node.textContent=value;
+  if (id==='stageAssist') node.hidden=!value;
 }
 function skillHit(e,kind) {
   if(e.kind==='boss') {
@@ -2268,10 +2573,14 @@ function updateGoal(dt) {
 }
 function clearStage() {
   const th = curTh, nd = curNode, boss = nd.th === 'boss';
-  mode = 'clear'; clearT = 2.4;
+  mode = 'clear';
+  runResult = {
+    name:nd.nm, stage:stageNo(nd.id), revisit:RS.revisit, food:RS.harvest.filter(q=>q.got).length,
+    seconds:Math.max(0,Math.floor(RS.used || RS.tl0-tleft)), hits:RS.hurt,
+    reward:'拾った食材は持ち帰ったよ。', next:'育成に戻って食卓から使えるよ。'
+  };
   if(RS.revisit) {
     S.coins=Math.round(S.coins); save();
-    showMsg('探索完了！　食材 '+RS.harvest.filter(q=>q.got).length+'/3\n'+nd.nm+'から帰還',0,true);
     return;
   }
   markGrowth('adventure');
@@ -2281,8 +2590,53 @@ function clearStage() {
   if (boss) { S.loop++; S.at = -1; S.vis = []; } else { S.at = nd.id; if (!S.vis.includes(nd.id)) S.vis.push(nd.id); }
   mprog('clear'); if (RS.hurt === 0) S.noHit++;
   const got = awardItems(nd); save(); cloudSave(); beep(660, .6, 'triangle', .08, 1320);
-  showMsg((boss ? 'ホストタワー クリア！ 新しい 世界へ' : nd.nm + ' クリア！') + '\n◆+10  ' + bonusText(th) + '\n食材 '+RS.harvest.filter(q=>q.got).length+'/3' + (unlockedHelp?'\n次の周から リントが同行！':'') + got.map(i => '\n✨ ' + i.ic + ' ' + i.nm + ' ゲット！').join(''), 0, true);
+  const items=got.map(i=>i.ic+' '+i.nm).join('　');
+  runResult.reward='クリア報酬　◆ +10　'+bonusText(th)+(items?'｜入手 '+items:'');
+  runResult.next=unlockedHelp?'次の周からリントが同行するよ。':boss?'次の周へ進めるよ。':
+    nd.nx.length>1?'次は分かれ道。マップで行き先を選ぼう。':nd.nx.length?'次は '+MAP[nd.nx[0]].nm+'。':'';
 }
+function presentRunResult() {
+  if (!runResult || !$('runResult').hidden) return;
+  const result=runResult;
+  $('msg').className='';
+  $('resultMeta').textContent=result.revisit?'探索完了':result.stage+'　クリア';
+  $('resultName').textContent=result.name;
+  $('resultFacts').replaceChildren(...[['食材',result.food+' / 3'],['時間',result.seconds+' 秒'],['被ダメージ',result.hits+' 回']].map(([label,value])=>{
+    const cell=el('div',null,label); cell.append(el('strong',null,value)); return cell;
+  }));
+  $('resultReward').textContent=result.reward;
+  $('resultNext').textContent=result.next;
+  $('resultGo').hidden=result.revisit;
+  $('app').inert=true;
+  $('runResult').hidden=false;
+  $('resultHome').focus({preventScroll:true});
+}
+function hideRunResult() {
+  runResult=null;
+  $('app').inert=false;
+  $('runResult').hidden=true;
+}
+function dismissRunResult(next) {
+  if (mode!=='clear'||!runResult) return;
+  endRun();
+  checkEvolve();
+  if(next && mode==='care') {
+    if (S.energy>0 && !S.sleeping) openMap();
+    else showMsg('食事か睡眠で元気を回復してから出発しよう。',2400);
+  } else if (mode==='care') showMsg(familyName(S.form)+'「'+scenery[curNode.id][1]+'」',2400);
+}
+$('resultHome').onclick=()=>dismissRunResult(false);
+$('resultGo').onclick=()=>dismissRunResult(true);
+document.addEventListener('keydown',e=>{
+  if ($('runResult').hidden) return;
+  if (e.key==='Escape') { e.preventDefault(); dismissRunResult(false); return; }
+  if (e.key==='Tab') {
+    const focusables=[$('resultHome'),$('resultGo')].filter(button=>!button.hidden);
+    const index=focusables.indexOf(document.activeElement);
+    e.preventDefault();
+    focusables[(index+(e.shiftKey?-1:1)+focusables.length)%focusables.length].focus();
+  }
+});
 
 /* ====================== 描画 ====================== */
 function rect(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
@@ -2520,7 +2874,7 @@ function frame(now) {
   if (shakeT > 0) shakeT -= dt;
   if (mode === 'run') { if (hitstop > 0) hitstop -= dt; else updateRun(dt); }
   else if (mode === 'goal') { const sp = keys.j ? 3 : 1; for (let i = 0; i < sp && mode === 'goal'; i++) updateGoal(dt); }
-  else if (mode === 'clear') { clearT -= dt; if (clearT <= 0) { $('msg').className = ''; endRun(); checkEvolve(); if(mode==='care') showMsg(familyName(S.form)+'「'+scenery[curNode.id][1]+'」',2400); } }
+  else if (mode === 'clear') presentRunResult();
   else if (mode === 'evolve') { evoT -= dt; if (evoT <= 0) finishEvolve(); }
   else if (mode === 'care') { decT += dt; if (decT >= 1) { decay(decT); decT = 0; } checkEvolve(); }
   if (mode === 'run' || mode === 'clear' || mode === 'goal') drawRun(dt); else if (mode === 'map') drawMap(); else drawCare(dt);
