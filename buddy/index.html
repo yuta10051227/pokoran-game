@@ -201,17 +201,28 @@ body:not(.running,.mapping,.dexing,.paneling) #wrap{flex:none}
 #slots img{width:42px;height:36px;object-fit:contain;image-rendering:pixelated;display:block;margin:0 auto 4px}
 #slots .unknown{filter:brightness(.35);opacity:.5}
 #clue{padding:8px 2px 2px;text-align:center;font-weight:700;font-size:11px}
+#mio:not([hidden]){display:flex;align-items:center;gap:8px;flex:none;background:#f8efd2;color:var(--ink);border:3px solid var(--ink);box-shadow:inset 0 0 0 2px #b69b61;padding:7px;font:bold 13px/1.45 system-ui,sans-serif}
+#mio img{width:36px;image-rendering:pixelated}
+#mioLine{flex:1;white-space:pre-line}
+#mio button,#skipRun,#guideBook{background:var(--ink);color:var(--cream);font:bold 12px system-ui;border:0;padding:6px;min-height:34px;white-space:nowrap}
+#skipRun{margin-left:auto;min-height:28px}
+#guideBook{margin-left:auto}
+#guideBook:not([hidden])+#backupBtn{margin-left:0}
+#care .guided,#run .guided{outline:3px solid #fff185;outline-offset:1px}
+body.mapping:has(#mio:not([hidden])) #wrap{flex:none}
+@media(max-width:350px){#mio:not([hidden]){font-size:12px;gap:4px}#mio img{width:26px}#brand{gap:4px}#brand span{font-size:23px}}
 </style>
 </head>
 <body>
 <div id="app">
-  <div id="brand"><img id="brandIcon" alt="" width="36" height="36"><span>Pokoran</span><button id="backupBtn" type="button">セーブ</button></div>
+  <div id="brand"><img id="brandIcon" alt="" width="36" height="36"><span>Pokoran</span><button id="guideBook" hidden>遊び方</button><button id="backupBtn" type="button">セーブ</button></div>
   <div id="top"><span class="pill"><img id="icBit" alt=""><span id="coins">0</span></span><span id="gname">ポコラン</span><span class="pill">CLEAR <span id="lvl">0</span></span></div>
   <div id="wrap">
     <canvas id="cv" width="256" height="160"></canvas>
     <div id="hud"><div><span id="hcoin"></span><div id="life"></div></div><button id="quit">やめる</button></div>
     <div id="msg"></div>
   </div>
+  <aside id="mio" hidden><img id="mioFace" alt="ミオ"><span id="mioLine" aria-live="polite"></span><button id="skipHome">スキップ</button></aside>
   <div id="info">
     <div id="nameRow"><span id="nm">データタマゴ</span><span id="ty"></span><button id="aStyle" aria-label="相棒の姿を変える">姿 ▸</button></div>
     <div class="bar" id="b-h"><label>ご飯</label><div class="tr"><div class="fl"></div></div></div>
@@ -242,7 +253,7 @@ body:not(.running,.mapping,.dexing,.paneling) #wrap{flex:none}
   </div>
   <div id="pp"><h3 id="ppT"></h3><div id="ppB"></div><button class="act" id="ppBack" style="width:100%;margin-top:6px">とじる</button></div>
   <section id="runNote" aria-label="冒険の進行">
-    <div class="runStatus"><img data-ic="flag" alt=""><span id="stageInfo"></span><span id="stageSkill"></span><span id="stageAssist" hidden></span></div>
+    <div class="runStatus"><img data-ic="flag" alt=""><span id="stageInfo"></span><span id="stageSkill"></span><span id="stageAssist" hidden></span><button id="skipRun" hidden>案内をスキップ</button></div>
     <progress id="runTrack" value="0" max="100" aria-label="現在の位置"></progress>
     <small id="runTip"></small>
   </section>
@@ -491,7 +502,7 @@ const SAVE_PREVIOUS = KEY+'.previous';
 const SAVE_MANUAL = KEY+'.manual';
 const newGrowth = () => ({home:0,adventure:0,homeDay:'',adventureDay:''});
 const mkDef = () => ({ coins: 10, exp: 0, form: 0, str: 1, spd: 1, int: 1, hunger: 80, energy: 80, joy: 70, care: 70, clears: 0, loop: 0, at: -1, vis: [], dex: [0], sleeping: false, t: 0,
-  ver: 5, family:0, paint:{}, pantry:{}, found:[], recipes:[], trails:[], table:{}, supplies: {}, owned: [], outfit: [], retry: null, day0: '', lastDay: '', streak: 0, stamps: [], dexp: 0, mis: { d: '', p: {}, done: {}, all: false }, inv: {}, ach: [], kills: 0, noHit: 0, secret: 0, bossWin: 0, ultDay: 0, growth: newGrowth(), pendingEvo: null, saveGeneration: 0 });
+  ver: 5, tutorial:'new', family:0, paint:{}, pantry:{}, found:[], recipes:[], trails:[], table:{}, supplies: {}, owned: [], outfit: [], retry: null, day0: '', lastDay: '', streak: 0, stamps: [], dexp: 0, mis: { d: '', p: {}, done: {}, all: false }, inv: {}, ach: [], kills: 0, noHit: 0, secret: 0, bossWin: 0, ultDay: 0, growth: newGrowth(), pendingEvo: null, saveGeneration: 0 });
 const isRecord = value => !!value && typeof value==='object' && !Array.isArray(value);
 function saveDate(value) {
   if (typeof value!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
@@ -521,6 +532,8 @@ function decodeSave(raw) {
   state.stamps=list('stamps',saveDate);
   state.family=isIndex(data.family,5)?data.family:0;
   state.at=isIndex(data.at,MAP.length)?data.at:-1;
+  state.tutorial=data.tutorial==='skipped'?'skipped':
+    data.tutorial==='done'||state.clears>0||state.loop>0||state.at>=0||state.vis.includes(0)?'done':'new';
   state.saveGeneration=Number.isSafeInteger(data.saveGeneration) && data.saveGeneration>=0 ? data.saveGeneration : 0;
   for (const key of ['clears','loop','streak']) state[key]=Math.trunc(state[key]);
   for (const key of ['day0','lastDay']) state[key]=saveDate(data[key]);
@@ -584,6 +597,8 @@ function mergeSave(a, b) {
   r.growth = {...newGrowth(),...a.growth};
   r.pendingEvo = a.pendingEvo?.from === r.form ? {...a.pendingEvo} : null;
   r.saveGeneration = Math.max(a.saveGeneration||0,b.saveGeneration||0);
+  const guides=[a.tutorial,b.tutorial];
+  r.tutorial=guides.includes('done')?'done':guides.includes('skipped')?'skipped':'new';
   r.owned = u(a.owned,b.owned);
   // 消費済みの道具を復活させない。残高と所持品は同じ記録から採用。
   const recent=(b.t||0)>(a.t||0)?b:a;
@@ -1771,6 +1786,7 @@ function drawHarvest() {
       else drawImg(foodArt[q.id],x-8,top,1);
       continue;
     }
+    if(guiding()&&q===RS.harvest[0])drawImg(MIO,x-6,y-26+Math.round(Math.sin(t*4)*2),1);
     const gold=q.id>=9, color=q.kind?E_COL[q.kind]:q.star?'#fff':gold?'#ffd445':'#7af9ac';
     rect(x-8,y-8,16,16,'#122345');rect(x-7,y-7,14,14,color);rect(x-6,y-6,12,12,'#243055');
     Q_BMP.forEach((row,j)=>[...row].forEach((ch,k)=>{if(ch==='#')rect(x-3+k,y-4+j,1,1,color)}));
@@ -1873,10 +1889,10 @@ function makeStageCard(node, favorite, bonus) {
   const head=el('span','nodeHead');
   head.append(el('span','nodeNumber',stageNo(id)),el('span','nn',node.nm));
   const showLint=id===0 && S.loop===1 && S.bossWin>0;
-  const guide=showLint?'リントの光る足場から上の寄り道へ。地上からも進める。':STAGE_GUIDE[id];
+  const guide=id===0&&firstTrip()?'緑の？からリンゴを持ち帰れるよ。旗に触れたらクリア！':showLint?'リントの光る足場から上の寄り道へ。地上からも進める。':STAGE_GUIDE[id];
   const goldKnown=S.found.includes(id+9);
   const food=(favorite?'★ 大好物　':'食材　')+foodName(id)+(goldKnown?' / '+foodName(id+9):' / 金の食材？');
-  const hint=goldKnown?'金の箱を探すなら '+rareHint(id):'秘密のヒント　金の箱は'+rareHint(id);
+  const hint=id===0&&firstTrip()?'リンゴは取れなくても進めるよ。':goldKnown?'金の箱を探すなら '+rareHint(id):'秘密のヒント　金の箱は'+rareHint(id);
   const meta=el('small','nodeMeta');
   meta.append(el('span',null,routeLength(node)+'マス'),el('span',null,'クリア報酬 '+bonusText(theme)));
   if(bonus)meta.append(el('span','nodeBonus','ドロップ2倍'));
@@ -1887,7 +1903,7 @@ function makeStageCard(node, favorite, bonus) {
   return card;
 }
 function openMap() {
-  mode = 'map'; document.body.classList.add('mapping'); $('msg').className = '';
+  mode = 'map'; document.body.classList.add('mapping'); homeGuide(); $('msg').className = '';
   const box = $('choices'); box.textContent = '';
   const ch=choices(), wish=dailyDish().wish, bonus=dailyId();
   $('mapp').querySelector('h3').textContent = ch.length > 1 ? '次の行き先を選ぼう' : '次のステージ';
@@ -1978,6 +1994,63 @@ function joinLintAtBoss(p) {
   skillUI();
 }
 
+/* 最初の冒険。進行は現物のタマゴ、箱、旗から読む。 */
+const MIO=mkSpr([
+  '..gg.....gg.', '..glg...glg.', '...glg.glg..', '....ggggg...',
+  '..ggllllgg..', '.glwwwwwwlg.', '.glwowwowlg.', '.glwrwwrwlg.',
+  '..glwwwwlg..', '...ggyygg...', '...glgglg...', '..ggg..ggg..'
+],{g:'#154d42',l:'#84db69',w:'#ffefbd',o:'#302337',r:'#ff997b',y:'#ffbb34'});
+$('mioFace').src=MIO.toDataURL();
+const firstTrip=()=>S.tutorial==='new'&&!S.loop&&!S.clears&&S.at<0;
+function guiding(){return firstTrip()&&curNode?.id===0&&!RS.revisit}
+function pointAt(id){
+  const old=document.querySelector('.guided');
+  if(old?.id===id)return;
+  old?.classList.remove('guided');
+  if(id)$(id).classList.add('guided');
+}
+let justHatched=false;
+function homeGuide(){
+  const active=firstTrip()&&(mode==='care'||mode==='map');
+  $('guideBook').hidden=mode!=='care'||active;
+  $('mio').hidden=!active;
+  if(mode==='run')return;
+  let target='';
+  if(active){
+    let line;
+    if(mode==='map')line='原っぱの旗に触れると、風見灯がともるよ。行ってみよう！';
+    else if(S.sleeping){target='aSleep';line='相棒が眠ってるよ。準備ができたら「起きる」を押そう。'}
+    else if(!S.form){
+      target='aPlay';
+      line=S.exp>=6?'ほら、殻が割れるよ！':S.exp>=4?'ピシッ！ あと一度「温める」を押してみて。':S.exp>=2?'コトン……中から返事がした！\nもう一度、温めてみよう。':'ぼくはミオ。……コトン！\n「温める」を押してみて。';
+    }else if(S.energy<=0){target='aSleep';line='ハートは相棒の元気。「寝る」か「ご飯」で回復しよう。'}
+    else {target='aGo';line=familyName(S.form)+'と原っぱの風見灯をともそう！\n「いくぞ！」で地図を開いてね。'}
+    setRunLabel('mioLine',line);
+  }
+  if(target==='aGo'&&$('aGo').getBoundingClientRect().bottom>innerHeight&&justHatched){
+    $('aGo').scrollIntoView({block:'nearest'});
+  }
+  justHatched=false;
+  pointAt(target);
+}
+function fieldGuide(){
+  const x=P1.x+P1.w/2, box=RS.harvest[0];
+  if(x<48)return ['bR','ミオ「▶ を押したまま、右へ歩こう」'];
+  if(!box.got&&x<box.x+16)return ['bJ','緑の？の下でジャンプ長押し。リンゴが出るよ'];
+  if(x<14*T)return ['bJ','右へ進みながらジャンプで段差を越えよう'];
+  if(poleX()-x<VW*.8)return ['bR','あの大きな旗に触れて、風見灯をともそう！'];
+  if(x<RS.flags[0])return ['','小さな旗を通ると、落ちてもそこから再開できるよ'];
+  return ['','右の大きな旗を目指そう。敵は上から踏めるよ'];
+}
+$('skipHome').onclick=$('skipRun').onclick=()=>{
+  S.tutorial='skipped';
+  const saved=save();
+  ui(); $('msg').className='';
+  if(!saved)showMsg('案内を終了。保存できず次回また表示されることがあります',3000);
+};
+$('guideBook').onclick=()=>openPanel('ミオの冒険ガイド',box=>{
+  for(const line of ['相棒との出会い｜タマゴを3回温めよう。「いくぞ！」から地図へ。','原っぱ｜▶ で歩き、ジャンプを長く押すと高く跳べるよ。緑の？は真下から叩こう。','風見灯｜小さな旗は再開地点。大きな旗に触れるとクリア！ 森か洞窟へ進もう。','食卓｜拾った食材は「ご飯」で相棒に。ハートが減ったら食事や睡眠で回復。','旅の目標｜相棒を育ててホストタワーのボスに挑もう。'])box.append(el('p','backup-info',line));
+});
 function startRun(node,revisit=false,lintReplay=false) {
   if (S.energy <= 0 || S.sleeping) return;
   hideRunResult();
@@ -2003,7 +2076,7 @@ function startRun(node,revisit=false,lintReplay=false) {
   mode = 'run'; document.body.classList.remove('mapping'); document.body.classList.add('running'); $('msg').className = '';
   ui();
   const openingTip = lintReplayAllowed ? 'リントについていこう' : RS.helper ? 'リントが合流！ この面で一度守ってくれる' : '？を下から叩こう';
-  showMsg((revisit?'食材探し　':'WORLD ') + stageNo(node.id) + '\n' + TH[node.th].ic + ' ' + node.nm + '\n' + openingTip, 1900);
+  if(!guiding()) showMsg((revisit?'食材探し　':'WORLD ') + stageNo(node.id) + '\n' + TH[node.th].ic + ' ' + node.nm + '\n' + openingTip, 1900);
   if (tired()) setTimeout(() => { if(mode==='run') showMsg('疲れてる…ゆっくりしか 動けない', 2000); }, 1900);
 }
 let homecoming=0;
@@ -2018,6 +2091,7 @@ cv.addEventListener('pointerdown', () => { if (mode === 'evolve' && EVO_T - evoT
 /* ====================== UI ====================== */
 const EXPT = [6, 30, 100, 240];
 function ui() {
+  homeGuide();
   const b=$('backupBtn');
   b.dataset.save=saveStatus;
   const label=saveStatus==='unavailable'||saveStatus==='conflict'?'セーブ確認':'セーブ';
@@ -2123,6 +2197,7 @@ function finishEvolve() {
   if (FORMS[evoTo].lv===2) S.growth=newGrowth();
   S.pendingEvo=null;
   const isNew=!S.dex.includes(evoTo);
+  justHatched=evoFrom===0&&firstTrip();
   S.form=evoTo; fixDex(); mode='care';
   if(F().lv>=4&&!S.ultDay) S.ultDay=dayNum();
   checkAch(); save(); cloudSave(); ui();
@@ -2186,7 +2261,6 @@ function initSkills() {
   RS.orbs=orbFlags.map((x,i)=>({
     x:x-18,kind:ELEMENTS[((first<0?curNode.id:first)+i)%3]
   }));
-  skillUI();
 }
 // オメガは同属性のオーブを取っても順番を維持し、一致する弾だけ強化。
 function currentSkill() {
@@ -2219,7 +2293,11 @@ function skillUI() {
   setRunLabel('stageInfo',status);
   setRunLabel('stageSkill',ability);
   setRunLabel('stageAssist',helper);
-  setRunLabel('runTip',tip);
+  const teaching=mode==="run"&&guiding(), hint=teaching&&!inRoom?fieldGuide():null;
+  $('skipRun').hidden=!teaching;
+  $('stageSkill').hidden=teaching&&!kind;
+  pointAt(hint?.[0]||'');
+  setRunLabel('runTip',hint?hint[1]:tip);
   const label=kind ? kind+(boosted()?'＋':'')+' ×'+RS.ammo : '技';
   const sub=!kind?(orbs?'オーブ':'なし'):cooling?RS.cool.toFixed(1)+'秒':RS.borrow>0?Math.ceil(RS.borrow)+'秒':'技';
   setRunLabel('bSkill',label+'\n'+sub);
@@ -2693,6 +2771,10 @@ function startGoal() {
   const tier = h >= 72 ? 'てっぺん！！' : h >= 56 ? '高い！' : h >= 40 ? 'まずまず' : h >= 24 ? '低め' : 'ぎりぎり';
   goal = { ph: 'slide', t: 0, pts, tier, flagY: POLE_TOP + 4, cflag: 0, left: tleft, fire: 0, fireT: 0, fired: 0, counted: false };
   RS.used = RS.tl0 - tleft; mode = 'goal'; p.x = poleX() - p.w + 1; p.vx = p.vy = 0; p.face = 1; p.inv = 0; p.star = 0; keys.l = keys.r = 0;
+  if(guiding()){
+    skillUI();
+    setRunLabel('runTip','ミオ「風見灯がともったよ！」');
+  }
   beep(700, .5, 'triangle', .07, 300); showMsg(tier + '  +' + pts + '◆', 1600);
   S.coins += pts; addExp(Math.round(pts / 2));
 }
@@ -2741,6 +2823,10 @@ function clearStage() {
     S.coins=Math.round(S.coins); save();
     return;
   }
+  if(guiding()){
+    S.tutorial='done';
+    runResult.firstLight=true;
+  }
   markGrowth('adventure');
   const unlockedHelp=boss && RS.boss && S.loop===0;
   S.retry=null; addExp(10); S.coins += 10; S.joy = Math.min(100, S.joy + 10);
@@ -2763,7 +2849,10 @@ function presentRunResult() {
     const cell=el('div',null,label); cell.append(el('strong',null,value)); return cell;
   }));
   $('resultReward').textContent=result.reward;
-  $('resultNext').textContent=result.next;
+  result.toTable=!!(result.firstLight&&result.food&&dailyDish().count<MEALS);
+  $('resultHome').textContent=result.toTable?'食卓へ':'育成に戻る';
+  const invitation=result.toTable?'リンゴを食べる？ それとも森か洞窟へ行く？':'次は森と洞窟、どっちへ行く？';
+  $('resultNext').textContent=result.firstLight?'ミオ「風見灯がともった！ '+invitation+'」':result.next;
   $('resultGo').textContent=result.retryNode?'ボスに再挑戦':'次のステージ';
   $('resultGo').hidden=result.revisit;
   $('app').inert=true;
@@ -2777,9 +2866,11 @@ function hideRunResult() {
 }
 function dismissRunResult(next) {
   if (mode!=='clear'||!runResult) return;
+  const toTable=!next&&runResult.toTable;
   const retry=next && runResult.retryNode;
   endRun();
   if (retry && S.energy>0 && !S.sleeping) { startRun(retry); return; }
+  if(toTable){kitchen();return}
   checkEvolve();
   if(next && mode==='care') {
     if (S.energy>0 && !S.sleeping) openMap();
@@ -2922,6 +3013,13 @@ function drawGoal() {
   rect(px, POLE_TOP, 3, GROUND * T - POLE_TOP, '#e8eaff'); rect(px, POLE_TOP, 1, GROUND * T - POLE_TOP, '#fff'); rect(px - 1, POLE_TOP - 4, 5, 5, '#ffd23f'); rect(px, POLE_TOP - 3, 2, 2, '#fff6a8');
   for (let j = 0; j < 9; j++) { const w = Math.round(14 - j * 1.5); if (w > 0) rect(px - w, fy + j, w, 1, th.ac); }
   rect(px - 14, fy, 1, 9, '#fff');
+  if(curNode.id===0&&px<VW+16){
+    const y=POLE_TOP-9;
+    if(g)alpha(.36,()=>rect(px-9,y-6,21,19,'#ffe772'));
+    rect(px-4,y-2,11,11,'#352842');rect(px-2,y-4,7,2,'#352842');
+    rect(px-2,y,7,7,g?'#ffcb36':'#748397');
+    if(g){rect(px,y+1,3,5,'#fffbd8');rect(px-7,y+2,2,2,'#fffbd8');rect(px+9,y+2,2,2,'#fffbd8')}
+  }
   /* お城 */
   const cx = castleX() - cam; if (cx < -60 || cx > VW + 60) return;
   rect(cx, 88, 48, 40, th.bk); rect(cx, 88, 48, 2, th.ac); rect(cx, 88, 2, 40, th.ac); rect(cx + 46, 88, 2, 40, th.ac);
