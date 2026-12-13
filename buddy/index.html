@@ -1635,8 +1635,10 @@ function nativeSkill() {
 function initSkills() {
   Object.assign(RS,{ammo:5,cool:0,borrow:0,shots:[],arcs:[],bossHits:0});
   const first=ELEMENTS.indexOf(nativeSkill());
-  RS.orbs=[4*T+8,...RS.mainFlags].map((x,i)=>({
-    x:i?x-18:x,y:i?116:119,kind:ELEMENTS[((first<0?curNode.id:first)+i)%3]
+  const depth=DEPTH[curNode.id];
+  const orbFlags=depth===0 ? [] : RS.mainFlags.slice(0,depth<=2?1:2);
+  RS.orbs=orbFlags.map((x,i)=>({
+    x:x-18,kind:ELEMENTS[((first<0?curNode.id:first)+i)%3]
   }));
   skillUI();
 }
@@ -1652,10 +1654,10 @@ function skillUI() {
   const active=RS.flags.filter(x=>x<=RS.spawn+P1.w/2).length;
   const hint={炎:'炎・直進',氷:'氷・4秒凍結',電:'電気・2体に連鎖'};
   const power={炎:'炎・貫通',氷:'氷・大きな氷弾',電:'電気・広い範囲'};
-  const detail=inRoom?'ボーナス部屋':!RS.ammo?'技を使い切った':!kind?'色つき？で技を借りよう':(boosted()?power:hint)[kind];
+  const detail=inRoom?'ボーナス部屋':!RS.ammo?'技を使い切った':!kind?(RS.orbs.some(o=>!o.got)?'色つき？で技を借りよう':'使える技なし'):(boosted()?power:hint)[kind];
   $('stageInfo').textContent='中間旗 '+active+'/'+RS.flags.length+'　'+detail;
   const label=kind ? kind+(boosted()?'＋':'')+' ×'+RS.ammo : '技';
-  btn.textContent=label+'\n'+(!kind?'オーブ':RS.cool>0?RS.cool.toFixed(1)+'秒':RS.borrow>0?Math.ceil(RS.borrow)+'秒':'技');
+  btn.textContent=label+'\n'+(!kind?(RS.orbs.some(o=>!o.got)?'オーブ':'なし'):RS.cool>0?RS.cool.toFixed(1)+'秒':RS.borrow>0?Math.ceil(RS.borrow)+'秒':'技');
 }
 function skillHit(e,kind) {
   if(e.kind==='boss') {
