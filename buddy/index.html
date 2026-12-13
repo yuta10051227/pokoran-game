@@ -971,6 +971,7 @@ function genLevel(node) {
       c += wd + 3 + Math.floor(r() * 3);
     } else if (k < w[0] + w[1] + w[2]) {
       const wd = 3 + Math.floor(r() * 2);
+      if (platRow===6) solids.push([7,c-1]);
       for (let i = 0; i < wd; i++) { solids.push([platRow, c + i]); coinsL.push({ x: (c + i) * T + 8, y: (platRow - 1) * T + 8, got: false }); }
       c += wd + 3 + Math.floor(r() * 3);
     } else {
@@ -1015,14 +1016,11 @@ function genLevel(node) {
       G[5][wide ? bc - 1 : bc] = 5;
       if (wide) {
         G[5][bc + 1] = 5;
-        const coinY = firstQ && node.th === 'plains' ? 5 * T - 8 : 3 * T + 8;
-        for (let col = left; col <= right; col++) coinsL.push({x:col * T + 8,y:coinY,got:false});
+        for (let col = left; col <= right; col++) coinsL.push({x:col * T + 8,y:5*T-8,got:false});
       }
-      if (firstQ && node.th === 'plains') {
-        // 1段ずつ跳べる足場。箱の真下は空けておく。
-        G[7][left - 2] = 2;
-        G[6][left - 1] = 2;
-      }
+      // 箱の真下を空けたまま、左から1段ずつ登れるようにする。
+      G[7][left - 2] = 2;
+      G[6][left - 1] = 2;
       if (firstQ && node.th === 'gate') forced[5 + ',' + (wide ? bc - 1 : bc)] = 'star';
       firstQ = false;
     }
@@ -1095,7 +1093,7 @@ function genRoom() {
   } else if(style===1){
     // 左右に分かれた小さなビット棚。
     for(const c of [7+offset,17+offset]){
-      G[7][c-1]=2; G[6][c]=2; G[6][c+1]=2; G[5][c+3]=5;
+      G[7][c-1]=2; G[6][c]=2; G[6][c+1]=2; G[6][c+2]=2; G[5][c+3]=5;
       reward(c,5); reward(c+1,5);
     }
   } else {
