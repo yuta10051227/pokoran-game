@@ -235,6 +235,16 @@ body.mapping:has(#mio:not([hidden])) #wrap{flex:none}
 .growthPanel .mrow small{margin-top:2px}
 body.paneling:has(.growthPanel) #wrap{flex:none}
 @media(max-height:660px){body.paneling:has(.growthPanel) #cv{width:auto;height:22dvh;margin:auto}}
+.dexTop{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}
+#bestiary{border:2px solid var(--ink);background:var(--gold);color:var(--ink);font-weight:900;min-height:36px;padding:4px 8px}
+#foeGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:7px 0}
+#foeGrid button{border:2px solid var(--ink);background:var(--cream);font:bold 10px/1.25 system-ui;color:var(--ink);padding:3px 0 5px;min-width:0}
+#foeGrid button[aria-pressed=true]{background:#ffe072;box-shadow:inset 0 0 0 2px white}
+#foeGrid img{display:block;margin:0 auto 2px;width:36px;image-rendering:pixelated}
+#foeHint{font:bold 12px/1.45 system-ui;min-height:55px;flex:none}
+#ppB:has(#foeGrid){display:flex;flex-direction:column;overflow:hidden}
+#foeGrid{overflow-y:auto;grid-auto-rows:max-content}
+@media(max-height:680px){body.paneling:has(#foeGrid) #cv{width:auto;height:25dvh;margin:auto}}
 </style>
 </head>
 <body>
@@ -275,7 +285,7 @@ body.paneling:has(.growthPanel) #wrap{flex:none}
   </div>
   <div id="mapp"><h3>どっちへ 進む？</h3><div id="choices"></div><button class="act" id="mapBack" style="width:100%;margin-top:4px">やめる</button></div>
   <div id="dexp">
-    <h3>進化図鑑 <span id="dcount"></span></h3>
+    <div class="dexTop"><h3>進化図鑑 <span id="dcount"></span></h3><button id="bestiary">敵キャラ図鑑 ▸</button></div>
     <div id="drows"></div>
     <div id="ddetail">カードを タップすると 詳しく見られるよ</div>
     <button class="act" id="dexCard" style="width:100%;margin-bottom:8px">ステータスカード</button>
@@ -523,27 +533,20 @@ function bonusText(th,gains) {
 }
 
 /* ====================== 敵のドット絵 ====================== */
-const ENEMY_ROWS = {
-  walker: ['...oooo...', '..orrrro..', '.orrrrrro.', 'orwwrrwwro', 'orwprrwpro', 'orrrrrrrro', '.oooooooo.', '..oo..oo..'],
-  spiky:  ['a..a..a..a', '.aoaoaoao.', '.orrrrrro.', 'orwwrrwwro', 'orwprrwpro', 'orrrrrrrro', '.oooooooo.', '..oo..oo..'],
-  flyer:  ['..o....o..','ooraoorroo','orrrwwrrro','.orrwprro.','..orrrro..','...oooo...','..o....o..','..........'],
-  shell:  ['..oooooo..','.osassaso.','osaaaaaaso','osssssssso','oorrrrrroo','.orwwrro..','..oopro...','.oo..oo...'],
-  turret: ['...oooo...', '..obbbbo..', '.obbbbbbo.', 'obbwbbwbbo', 'obbpbbpbbo', 'obbbbbbbbo', 'obbbooobbo', 'obbbbbbbbo', 'oooooooooo'],
-  charger: ['..o....o..','.oaooooao.','oarrrrraoo','orwrrrwroo','orprrrproo','.orrarroo.','..oooooo..','.oo....oo.'],
-  hopper: ['..oo..oo..', '.owwoowwo.', '.opwoopwo.', 'orrrrrrrro', 'orrrrrrrro', 'orrrrrrrro', '.oooooooo.', 'oo......oo'],
-};
-const EPAL = {
-  spiky: { r: '#8a4aff', a: '#e8e8f0' }, flyer: { r: '#ff8ad0' }, shell: { s: '#3ad88a', a: '#1d8a5a', r: '#ffcf7a' },
-  charger: { r:'#ff9c53',a:'#e65046' }, turret: { b: '#ff7a3a' }, hopper: { r: '#7aff6a' },
-};
 function mkSpr(rows, pal) {
   const w = rows[0].length, c = document.createElement('canvas'); c.width = w; c.height = rows.length; const g = c.getContext('2d');
   const P = Object.assign({ o: OUT, w: '#fff', p: '#1b1230' }, pal);
   rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === '.') return; g.fillStyle = P[ch] || '#f0f'; g.fillRect(x, y, 1, 1); }));
   return c;
 }
-const ESPR = {}; Object.keys(EPAL).forEach(k => ESPR[k] = mkSpr(ENEMY_ROWS[k], EPAL[k]));
 const EDEF = {
+  nut:    {w:10,h:8,c:2,x:3,orb:'I',nm:'コロミ'},
+  mole:   {w:10,h:8,c:2,x:3,orb:'S',nm:'モグルン'},
+  puff:   {w:10,h:7,c:2,x:4,orb:'V',nm:'フワリィ'},
+  crab:   {w:10,h:8,c:2,x:3,orb:'V',nm:'チョキマル'},
+  ember:  {w:10,h:8,c:2,x:4,orb:'S',nm:'ポッカ'},
+  plug:   {w:10,h:8,c:2,x:3,orb:'I',nm:'ピコビィ'},
+  idol:   {w:10,h:8,c:2,x:4,orb:'S',nm:'イシモチ'},
   charger: { w:10,h:8,c:2,x:4,orb:'V',nm:'ダッシュギア' },   // w,h  コイン / 経験値 / 落とす かけらの種類
   walker: { w: 10, h: 8, c: 1, x: 3, orb: 'S', nm: 'ウイルン' }, spiky: { w: 10, h: 8, c: 2, x: 4, orb: 'S', nm: 'トゲッチ' },
   flyer: { w: 10, h: 7, c: 2, x: 4, orb: 'V', nm: 'バットン' }, shell: { w: 10, h: 8, c: 2, x: 5, orb: 'I', nm: 'シェルン' },
@@ -1359,9 +1362,134 @@ $('dexCard').onclick = () => openPanel('🪪 ステータスカード', b => {
 
 /* ====================== ステージ生成 ====================== */
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-function mkWalker(col) { return mkSpr(ENEMY_ROWS.walker, { r: col }); }
+// 足元を判定に合わせ、耳や羽、冠は接触判定に含めない。
+const locals=['walker','nut','mole','puff','crab','ember','plug','idol','boss'];
+const localKinds=new Set(locals.slice(1,-1));
+const creatureColors={
+  walker:['#fc566c','#fff0b1'],spiky:['#9655ef','#f9f1ff'],flyer:['#f274c9','#71387e'],
+  hopper:['#79da57','#d6ff88'],shell:['#ffb459','#2bc49b'],charger:['#ff963a','#d83251'],
+  turret:['#ff633d','#593e86'],nut:['#fcac4c','#954530'],mole:['#9776c5','#ffe083'],
+  puff:['#e8fcff','#5dc8ee'],crab:['#ff6256','#fff1a0'],ember:['#ff9c28','#ff5030'],
+  plug:['#42cdea','#29528f'],idol:['#a9b878','#437769'],boss:['#8850d8','#ffd34b'],
+  rush:['#a67bff','#fff28b'],closed:['#36ce9f','#ffb843']
+};
+function creatureFrame(kind,step,blink){
+  const [b,a]=creatureColors[kind];
+  return bake({pal:{b,a,w:'#fff4d3',r:'#ff8197',l:'#88ed5b',y:'#ffe156',d:'#4d3057',c:'#5cffe8'},
+    body(g){
+      const pair=(x,y,w,h,col)=>{E(g,x,y,w,h,col);E(g,15-x,y,w,h,col)};
+      if(kind==='closed'){
+        E(g,7.5,12,6.5,2.9,'b');R(g,2,13,7,14,'a');R(g,6,11,7,12,'w');return;
+      }
+      if(kind==='flyer'||kind==='puff'||kind==='rush'){
+        pair(2.5,step?10:6,1.9,3.2,kind==='puff'?'w':'a');
+        PX(g,[[1,step?12:3],[4,8]],'a');
+      }else if(kind==='crab'){
+        pair(1.7,step?7:6,1.5,2.4,'b');PX(g,[[1,step?5:4],[3,step?5:4]],'w');
+        PX(g,[[2,10],[3,11],[1,12],[2,13]],'b');
+      }else if(kind!=='turret'){
+        E(g,4,step?13:14,1.9,1,'d');E(g,11,step?14:13,1.9,1,'d');
+      }
+      if(kind==='turret'||kind==='idol'||kind==='plug'){
+        R(g,2,5,7,13,'b');R(g,3,4,7,5,'b');R(g,1,13,7,14,'a');
+        if(kind==='plug'){R(g,5,1,5,4,'y');R(g,2,7,7,11,'a');PX(g,[[1,8],[1,9]],'r')}
+        if(kind==='turret'){R(g,4,2,7,4,'a');R(g,6,2,7,2,'y')}
+        if(kind==='idol'){R(g,1,4,7,5,'a');R(g,2,3,7,3,'l');PX(g,[[5,2],[6,2],[6,1]],'l');R(g,6,4,7,5,'y')}
+        return;
+      }
+      if(kind==='spiky')for(const x of [2,6,10,13])D(g,x,5,2,4,'a');
+      if(kind==='hopper'){pair(5,4,2,3,'b');R(g,5,2,5,4,'w')}
+      if(kind==='charger'||kind==='flyer'||kind==='boss'){
+        for(let j=0;j<5;j++)R(g,2,2+j,2+j,2+j,'a');
+        PX(g,[[3,5],[4,6]],'r');
+      }
+      if(kind==='ember'){D(g,8,5,4,4,'a');D(g,step?10:6,4,2,3,'a');PX(g,[[3,5],[4,6]],'a')}
+      if(kind==='mole')pair(3.5,7,2,2,'a');
+      if(kind==='puff'){pair(4,9,3.2,3.5,'b');pair(6,6,2.6,2.8,'b')}
+      E(g,7.5,9.6,kind==='crab'?4.9:kind==='flyer'?4.8:6.1,kind==='mole'?4:4.8,'b');
+      if(kind==='walker'){E(g,7.5,11,4.1,2.7,'a');D(g,7,4,2,2,'y');setc(g,6,3,'w')}
+      if(kind==='shell'||kind==='nut'){
+        E(g,7.5,6.4,5.7,3.6,'a');R(g,1,6,7,7,'a');
+        if(kind==='nut'){E(g,9,2,2.7,1.2,'l');setc(g,7,3,'d');PX(g,[[4,6],[6,5]],'w')}
+        else {D(g,7.5,5,2.6,1.8,'y');R(g,2,7,7,7,'w')}
+      }
+      if(kind==='boss'){R(g,5,2,7,5,'a');R(g,5,1,5,2,'a');R(g,7,1,7,2,'a');R(g,7,3,7,4,'r')}
+      if(kind==='crab')pair(5,6,1.8,2,'w');
+      if(kind==='rush')D(g,7.5,5,2.6,2.5,'y');
+    },
+    face(g){
+      if(kind==='closed')return;
+      const y=kind==='crab'?5:kind==='nut'||kind==='shell'?9:8;
+      if(kind==='mole'){E(g,7.5,11,3.5,2.4,'w');PX(g,[[2,12],[3,12]],'w')}
+      const l=kind==='plug'?'c':'p';
+      if(blink)R(g,4,y+1,5,y+1,l);
+      else{
+        R(g,4,y,5,y+2,l);PX(g,[[4,y]],'e');
+        if(kind==='boss'||kind==='charger')PX(g,[[3,7],[4,7],[5,8]],'p');
+      }
+      if(kind==='crab'){R(g,6,10,7,10,'p');R(g,7,11,7,11,'w')}
+      else if(kind==='nut'||kind==='walker'){
+        PX(g,[[6,11],[7,12]],'d');R(g,3,12,4,12,'r');
+      }
+      else if(kind==='turret'){R(g,6,11,7,13,'p');R(g,7,11,7,12,'y')}
+      else if(kind==='mole')R(g,7,10,7,11,'r');
+      else if(kind==='plug')R(g,7,10,7,10,'c');
+      else{
+        R(g,7,11,7,11,'d');
+        if(['flyer','puff','rush','ember','hopper'].includes(kind))R(g,7,12,7,12,'r');
+        if(kind==='boss')PX(g,[[6,12]],'e');
+        if(kind==='idol')R(g,6,11,7,11,'d');
+        else R(g,3,y+3,4,y+3,'r');
+      }
+    }});
+}
+const enemyFrames=Object.fromEntries(Object.keys(creatureColors).map(k=>[k,[0,1,2,3].map(i=>creatureFrame(k,i&1,i>1))]));
+function enemyPose(k,phase){
+  return enemyFrames[k][(Math.floor(phase*5)%2)+(phase%3.1<.13?2:0)];
+}
+function placeLocal(node){
+  const kind=locals[node.id];
+  if(kind==='walker'||kind==='boss')return;
+  const d=EDEF[kind];
+  if(kind==='puff'){
+    const flyer=enemies.find(e=>e.kind==='flyer');
+    if(flyer)flyer.kind=kind;
+    else enemies.push({kind,x:12*T,bx:12*T,y:54,by:54,ph:0,vx:0,w:d.w,h:d.h,alive:true});
+    return;
+  }
+  // 地域ごとの住人は平らな所で折り返す。既存の敵と重ねない。
+  const limit=LW-18-finishPlan(node).length*8;
+  const sites=[];
+  for(let c=9;c<limit-2;c++){
+    if(![-1,0,1].every(j=>[1,7].includes(G[GROUND][c+j])&&!G[7][c+j]&&!G[6][c+j]))continue;
+    if(enemies.some(e=>Math.abs(e.x/T-c)<4))continue;
+    sites.push(c);
+  }
+  const col=sites.find(c=>c>=11)??sites[0];
+  if(col===undefined)return;
+  const x=col*T+3;
+  enemies.push({kind,x,bx:x,y:GROUND*T-d.h,w:d.w,h:d.h,vx:-16,vy:0,alive:true,st:'walk',ph:node.id*.57});
+}
+function moveLocal(e,p,dt){
+  e.ph+=dt;
+  if(e.kind==='puff'){
+    e.x=e.bx+Math.sin(e.ph*1.65)*42;
+    e.y=e.by+Math.sin(e.ph*3.3)*9;return;
+  }
+  const rhythm=e.ph%2, near=Math.abs(p.x-e.x)<46;
+  let speed=16;
+  if(e.kind==='nut')speed=rhythm<1.45?20:0;
+  if(e.kind==='mole')speed=near?0:17;
+  if(e.kind==='crab')speed=rhythm<.5||rhythm>1.5?37:7;
+  if(e.kind==='plug')speed=rhythm<.55?48:0;
+  if(e.kind==='idol')speed=near&&Math.sign(e.x-p.x)===p.face?0:18;
+  if(e.kind==='ember')e.y=GROUND*T-e.h-Math.abs(Math.sin(e.ph*3))*9;
+  const dir=e.vx<0?-1:1;
+  e.x=clamp(e.x+speed*dir*dt,e.bx-16,e.bx+16);
+  if(Math.abs(e.x-e.bx)>=16)e.vx=e.x>e.bx?-16:16;
+}
 /* タイル: 1=地面 2=ブロック 3=かくしブロック(下から叩くと出現) 4=からブロック 5=？ブロック 6=パイプ */
-let G, LW, coinsL, enemies, items, bolts, pipes, flagX, curNode, curTh, walkerSpr, inRoom = false, stash = null, tleft = 0, forced = {};
+let G, LW, coinsL, enemies, items, bolts, pipes, flagX, curNode, curTh, inRoom = false, stash = null, tleft = 0, forced = {};
 let RS = { hurt: 0, kills: 0, star: false, boss: false, used: 0, lim: 0, tl0: 0 };
 const POLE_TOP = 40;
 const poleX = () => (LW - 9) * T + 6;
@@ -1476,7 +1604,7 @@ function genLevel(node) {
   const lap = Math.min(S.loop, 4);
   const th = TH[node.th], form = FORMS[S.form], diff = S.clears + S.loop * 3, boss = node.th === 'boss';
   const r = rng(node.id * 131 + diff * 7919 + 5);
-  curNode = node; curTh = th; walkerSpr = mkWalker(th.en); inRoom = false; stash = null; forced = {};
+  curNode = node; curTh = th; inRoom = false; stash = null; forced = {};
   const plan=finishPlan(node);
   LW = routeLength(node)-plan.length*8;
   G = [...Array(ROWS)].map(() => new Uint8Array(LW)); coinsL = []; enemies = []; items = []; bolts = []; pipes = [];
@@ -1661,6 +1789,7 @@ function genLevel(node) {
   /* ゴール手前の階段（高いほど高得点） */
   for (let i = 0; i < 4; i++) for (let j = 0; j <= i; j++) G[GROUND - 1 - j][LW - 15 + i] = 2;
   if (boss) enemies.push({ kind: 'boss', x: (LW - 28) * T, y: GROUND * T - 16, w: 20, h: 16, vx: -(34+lap*5), vy: 0, alive: true, hp: 3, minX: (LW - 36) * T, maxX: (LW - 19) * T, flash: 0, st: 'walk', kick: 0 });
+  placeLocal(node);
   flagX = poleX();
   placeCoinsInOpenSpace(LW - 9);
   tleft = 142 + Math.ceil((LW - ROUTE_LENGTH[0]) * .23) - Math.min(32,depth*5+lap*4);
@@ -2252,6 +2381,52 @@ const DEX_HINTS = [
   '冒険を重ねて、いろいろな力を伸ばしてみよう。'
 ];
 let dexSel = -1;
+const enemyGuide={
+  walker:'原っぱを散歩中。上から踏んでみよう。',
+  nut:'森の木の実。弾むように歩いて、ときどき立ち止まる。',
+  mole:'洞窟の照れ屋。近づくと目を閉じて固まるよ。',
+  puff:'空で風に乗り、ゆらゆらと8の字を描く。',
+  crab:'海辺を横歩き。急に速くなるとハサミも大忙し。',
+  ember:'火山の火の子。小さく跳ねるので上から狙おう。',
+  plug:'ゲートで充電。止まったあと、一気に走り出す。',
+  idol:'遺跡の番人。近くで向かい合うと動きを止める。',
+  hopper:'長い耳が目印。相棒のいる方へ跳びはねる。',
+  charger:'頭の上が光ったら、突進の合図！',
+  spiky:'白いトゲに注意。踏まずに飛び越えよう。',
+  shell:'一度踏むと殻に隠れる。蹴ると転がっていくよ。',
+  flyer:'大きな耳と小さな翼。上下しながら飛び回る。',
+  turret:'その場でじっと待ち、近づくと光の玉を飛ばす。',
+  rush:'スターを取ると集まる。光っている間に体当たり！',
+  boss:'ホストタワーの主。王冠を目印に、上から踏もう。'
+};
+let selectedFoe='nut';
+const enemyName=k=>EDEF[k]?.nm??(k==='boss'?'ホスト':'キラポン');
+$('bestiary').onclick=()=>openPanel('敵キャラ図鑑',box=>{
+  const info=el('div','backup-info'),grid=el('div');
+  grid.id='foeGrid';info.id='foeHint';info.setAttribute('aria-live','polite');
+  function select(k){
+    selectedFoe=k;
+    for(const b of grid.children)b.setAttribute('aria-pressed',String(b.dataset.kind===k));
+    info.textContent=enemyGuide[k];
+  }
+  for(const k of Object.keys(enemyGuide)){
+    const b=el('button'),img=el('img');
+    img.src=enemyFrames[k][0].toDataURL();img.alt='';
+    b.append(img,enemyName(k));b.dataset.kind=k;b.onclick=()=>select(k);
+    grid.append(b);
+  }
+  box.append(info,grid);select(selectedFoe);box.scrollTop=0;
+});
+function drawFoePortrait(){
+  const k=selectedFoe, airborne=['flyer','puff','rush'].includes(k);
+  const scale=k==='boss'?6:5;
+  const hop=airborne?10+Math.sin(t*4)*6:['hopper','ember','nut'].includes(k)?Math.abs(Math.sin(t*4))*10:0;
+  alpha(.4,()=>rect(100,99,56,4,OUT));
+  drawImg(enemyPose(k,t),128-8*scale,100-16*scale-hop,scale);
+  rect(0,109,VW,51,'#101630');
+  ctx.save();ctx.textAlign='center';ctx.fillStyle='#fff3b3';ctx.font='bold 14px sans-serif';
+  ctx.fillText(enemyName(k),128,139);ctx.restore();
+}
 function showDetail(i) {
   dexSel = i; const known = S.dex.includes(i), f = FORMS[i], d = $('ddetail'); d.textContent = '';
   const b = document.createElement('b'); b.textContent = known ? f.n : '？？？'; d.appendChild(b);
@@ -3140,17 +3315,14 @@ function hurt(p) {
   if (loseHeart()) return true;
   hitstop = .08; shakeT = .15; shakeA = 2; p.vy = -100; p.vx = -p.face * 50; p.inv = 1.2; beep(150, .25, 'sawtooth', .07, 60); showMsg(lost ? 'いたっ！ ビットを ' + lost + 'こ 落とした' : 'いたっ！', 1200); return true;
 }
-const STAR_RUSH_SPRITE = mkSpr(
-  ['...oooo...','..oaayyo..','.oaawyaao.','oaywyayayo','oayayaayao','.oaaaayao.','..oo.ooo..','.o......o.'],
-  {a:'#a26aff',y:'#ffe87c'}
-);
+const RUSH_BOX={width:10,height:8};
 const STAR_RUSH_SIZE = 9;
 function rushSpace(x,y) {
-  return [x,x+STAR_RUSH_SPRITE.width-1].every(px=>[y,y+STAR_RUSH_SPRITE.height-1].every(py=>
+  return [x,x+RUSH_BOX.width-1].every(px=>[y,y+RUSH_BOX.height-1].every(py=>
     !solid(Math.floor(px/T),Math.floor(py/T))));
 }
 function spawnRushEnemy(rush,p) {
-  const w=STAR_RUSH_SPRITE.width, h=STAR_RUSH_SPRITE.height;
+  const w=RUSH_BOX.width, h=RUSH_BOX.height;
   const x0=p.x+p.w/2-w/2, y0=clamp(p.y+p.h/2-h/2,2*T,GROUND*T-h);
   const rightLimit=curNode.th==='boss'?(LW-40)*T:poleX()-5*T;
   if(x0>=rightLimit) return false;
@@ -3209,7 +3381,7 @@ function tickStarRush(p,dt) {
 function drawStarRush() {
   const rush=RS.starRush;
   if(!rush || rush.map!==G || inRoom || P1.star<=0) return;
-  for(const e of rush.enemies) drawImg(STAR_RUSH_SPRITE,Math.round(e.x-cam),Math.round(e.y),1);
+  for(const e of rush.enemies) drawImg(enemyPose('rush',t+e.x*.01),e.x-cam+e.w/2-8,e.y+e.h-16,1);
   const x=Math.round(clamp(P1.x+P1.w/2-cam-15,12,VW-48));
   const y=Math.round(clamp(P1.y-16,24,GROUND*T-16));
   if(!rush.hits) return;
@@ -3288,7 +3460,8 @@ function updateRun(dt) {
       }
       continue;
     }
-    if(k==='charger'){
+    if(localKinds.has(k))moveLocal(e,p,dt);
+    else if(k==='charger'){
       const distance=p.x-e.x;
       if(Math.abs(distance)<95 && !e.wind && !e.dash && !e.wait){
         e.wind=.48; e.vx=0; e.direction=Math.sign(distance)||1;
@@ -3501,18 +3674,27 @@ function drawItem(it, cam) {
 }
 function drawEnemy(e, camX) {
   const x = e.x - camX; if (x < -30 || x > VW + 30) return; const k = e.kind;
-  let spr = k === 'walker' || k === 'boss' ? walkerSpr : ESPR[k], sc = k === 'boss' ? 2 : 1;
-  ctx.save(); ctx.translate(Math.round(x), Math.round(e.y)); if (e.vx > 0 && k !== 'turret') { ctx.translate(e.w, 0); ctx.scale(-1, 1); }
-  if (e.flash > 0 && Math.floor(t * 20) % 2) ctx.globalAlpha = .4;
-  if (k === 'shell' && e.st !== 'walk') { ctx.drawImage(spr, 0, 0, 10, 4, 0, 0, 10, 4); ctx.fillStyle = OUT; ctx.fillRect(0, 4, 10, 2); }
-  else ctx.drawImage(spr, 0, 0, spr.width * sc, spr.height * sc);
+  const kind=k==='shell'&&e.st!=='walk'?'closed':k;
+  const phase=t+Math.abs(e.bx??0)*.013;
+  const shy=(k==='mole'||k==='idol')&&Math.abs(P1.x-e.x)<46;
+  const spr=shy&&k==='mole'?enemyFrames.mole[2]:enemyPose(kind,phase), sc=k==='boss'?2:1;
+  const jump=k==='nut'&&e.ph%2<1.45?Math.abs(Math.sin(phase*10))*2:0;
+  const lean=k==='charger'&&e.wind>0?Math.sin(phase*48):0;
+  ctx.save();
+  ctx.translate(Math.round(x+e.w/2+lean),Math.round(e.y+e.h-jump));
+  if(e.vx>0)ctx.scale(-1,1);
+  if(e.flash>0&&Math.floor(t*20)%2)ctx.globalAlpha=.4;
+  ctx.drawImage(spr,-8*sc,-16*sc,16*sc,16*sc);
   ctx.restore();
-  if(k==='charger' && e.wind>0) rect(x+3,e.y-4,4,2,Math.floor(e.wind*18)%2?'#fff':'#ff9c53');
+  if(shy&&k==='mole'){
+    rect(x+11,e.y-12,2,3,'#89eaff');rect(x+11,e.y-10,1,1,'#fff');
+  }
+  if(k==='charger' && e.wind>0) rect(x+3,e.y-10,4,2,Math.floor(e.wind*18)%2?'#fff':'#ff9c53');
   if (e.frozen>0) {
     alpha(.55,()=>rect(x-2,e.y-2,e.w+4,e.h+4,'#70ecff'));
     rect(x-2,e.y-2,e.w+4,2,'#efffff');
   }
-  if (k === 'boss') { rect(x, e.y - 5, e.w, 3, '#000'); rect(x, e.y - 5, e.w * e.hp / 3, 3, '#ff4a7a'); }
+  if (k === 'boss') { rect(x, e.y - 19, e.w, 3, '#000'); rect(x, e.y - 19, e.w * e.hp / 3, 3, '#ff4a7a'); }
 }
 function drawRun(dt) {
   const th = curTh; ctx.save(); if (shakeT > 0) ctx.translate(Math.round((Math.random() - .5) * 2 * shakeA), Math.round((Math.random() - .5) * 2 * shakeA));
@@ -3733,6 +3915,7 @@ function gridBG(night) {
 }
 function drawCare(dt) {
   gridBG(S.sleeping);
+  if(mode==='panel'&&$('foeGrid')){drawFoePortrait();return}
   if(mode==='panel'&&($('plazaView')||$('eggView'))){drawPlaza();return}
   if(mode==='care'&&!S.form&&S.ancestors.length)drawImg(ancestorSprite(S.ancestors.at(-1)),49,68-Math.abs(Math.sin(t*3))*4,2);
   if (mode === 'evolve') {
