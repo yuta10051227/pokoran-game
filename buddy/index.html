@@ -245,6 +245,8 @@ body.paneling:has(.growthPanel) #wrap{flex:none}
 #ppB:has(#foeGrid){display:flex;flex-direction:column;overflow:hidden}
 #foeGrid{overflow-y:auto;grid-auto-rows:max-content}
 @media(max-height:680px){body.paneling:has(#foeGrid) #cv{width:auto;height:25dvh;margin:auto}}
+#towerStory:not([hidden]){display:flex;align-items:center;gap:9px;padding:9px;background:#231b46;color:#fff1be;border:3px double #dca856;font:bold 13px/1.55 system-ui}
+#towerFace{width:52px;flex:none;image-rendering:pixelated}
 </style>
 </head>
 <body>
@@ -309,6 +311,7 @@ body.paneling:has(.growthPanel) #wrap{flex:none}
   <section id="runResultCard" role="dialog" aria-modal="true" aria-labelledby="resultName">
     <div id="resultMeta"></div>
     <h2 id="resultName"></h2>
+    <div id="towerStory" hidden><img id="towerFace" alt=""><span id="towerText"></span></div>
     <div id="resultFacts"></div>
     <div id="resultReward"></div>
     <div id="resultNext"></div>
@@ -830,11 +833,12 @@ function cloudSave() {
 
 /* ====================== 音・メッセージ ====================== */
 let AC = null;
-function beep(f, d, type, v, f2) {
+function beep(f, d, type, v, f2, delay=0) {
   if (!AC) return; const o = AC.createOscillator(), g = AC.createGain(); o.type = type || 'square';
-  o.frequency.setValueAtTime(f, AC.currentTime); if (f2) o.frequency.linearRampToValueAtTime(f2, AC.currentTime + d);
-  g.gain.setValueAtTime(v || .05, AC.currentTime); g.gain.linearRampToValueAtTime(0, AC.currentTime + d);
-  o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime + d);
+  const start=AC.currentTime+delay;
+  o.frequency.setValueAtTime(f,start); if (f2) o.frequency.linearRampToValueAtTime(f2,start+d);
+  g.gain.setValueAtTime(v||.05,start); g.gain.linearRampToValueAtTime(0,start+d);
+  o.connect(g); g.connect(AC.destination); o.start(start); o.stop(start+d);
 }
 document.addEventListener('pointerdown', () => { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } }, { once: true });
 let msgTimer = 0;
@@ -883,7 +887,7 @@ const ACH = [
   { id: 'hatch', nm: 'ふ化', t: () => S.form >= 1 }, { id: 'adult', nm: '大人へ', t: () => S.dex.some(i => FORMS[i].lv >= 3) },
   { id: 'ult', nm: '最強の領域', t: () => S.dex.some(i => FORMS[i].lv >= 4) }, { id: 'd3', nm: '3日連続', t: () => S.streak >= 3 }, { id: 'd7', nm: '7日連続', t: () => S.streak >= 7 },
   { id: 'fast', nm: '7日以内に最強', t: () => S.ultDay > 0 && S.ultDay <= 7 }, { id: 'nohit', nm: 'ノーミス旗', t: () => S.noHit >= 1 }, { id: 'secret', nm: '秘密の発見者', t: () => S.secret >= 1 },
-  { id: 'boss', nm: 'ホストを撃破', t: () => S.bossWin >= 1 }, { id: 'dex10', nm: '図鑑10体', t: () => S.dex.length >= 10 }, { id: 'dex21', nm: '図鑑コンプ', t: () => S.dex.length >= FORMS.length },
+  { id: 'boss', nm: '塔の灯守', t: () => S.bossWin >= 1 }, { id: 'dex10', nm: '図鑑10体', t: () => S.dex.length >= 10 }, { id: 'dex21', nm: '図鑑コンプ', t: () => S.dex.length >= FORMS.length },
   { id: 'sp', nm: '特別進化', t: () => S.dex.some(i => FORMS[i].sp) }, { id: 'k100', nm: 'ウイルスハンター', t: () => S.kills >= 100 },
 ];
 function checkAch() { for (const a of ACH) if (!S.ach.includes(a.id) && a.t()) { S.ach.push(a.id); showMsg('🏅 称号「' + a.nm + '」ゲット！', 2600); } }
@@ -893,7 +897,7 @@ const ITEMS = [
   { id: 'wind', nm: '風の羽', ic: '🪶', hint: 'スカイタワーを 立ち止まらず 一気に走り抜けて クリア', from: 8, to: 18 },
   { id: 'fire', nm: '炎のコア', ic: '🔥', hint: 'ルート火山で 敵を 2体 倒して クリア', from: 5, to: 15 },
   { id: 'bolt', nm: '稲妻の玉', ic: '⚡', hint: 'ゲートウェイの ？ブロックから ⭐を ゲットして クリア', from: 7, to: 16 },
-  { id: 'dark', nm: '闇のかけら', ic: '🌑', hint: 'ホストタワーで ボスを 倒して ダメージ1回までで クリア', from: 10, to: 20 },
+  { id: 'dark', nm: '闇のかけら', ic: '🌑', hint: 'ホストタワーで 殻を開けて ダメージ1回までで クリア', from: 10, to: 20 },
 ];
 function awardItems(nd) {
   const got = [], add = id => { if (!S.inv[id]) { S.inv[id] = 1; got.push(ITEMS.find(i => i.id === id)); } };
@@ -904,7 +908,54 @@ function awardItems(nd) {
   if (nd.th === 'boss' && RS.boss && RS.hurt <= 1) add('dark');
   return got;
 }
-function bossDown() { S.bossWin++; RS.boss = true; }
+// ホストは塔を守る殻。踏みつけ・スター・技で同じ留め具を外す。
+function tapShell(echo=false){
+  beep(300,.1,'triangle',.08,360);
+  if(echo)beep(300,.14,'triangle',.045,360,.32);
+}
+function unsealHost(e,how){
+  if(!e.alive||e.hp<=0||RS.boss)return;
+  if(how!=='stomp'&&e.flash>0)return;
+  const skill=how==='skill';
+  if(skill){
+    if(RS.bossHits>=2)return;
+    RS.bossHits++;
+  }
+  e.hp--;e.flash=how==='star'?.6:.4;
+  tapShell();
+  const x=e.x+e.w/2;
+  burst(x,e.y,'#ffcd57',9);
+  ring(x,e.y,5,21,.4,'#8dfff1',.9);
+  if(e.hp>0){
+    showMsg(e.hp===2?'コトン……中から音がする。':'「もう一度！ そこをたたいて！」',1200);
+    return;
+  }
+  e.alive=false;
+  RS.boss=true;
+  RS.firstOfGeneration=S.bossWin===S.generationBossStart;
+  RS.release={x,y:e.y-9,at:t};
+  S.bossWin++;
+  S.coins+=skill?7.5:15;addExp(skill?7.5:15);increaseStat('str',skill?2.25:4);
+  burst(x,e.y+8,'#ffe14d',24);
+  showMsg(S.loop===0?'「やっと出られた！ ぼくはトモリ」':RS.firstOfGeneration?'トモリ「その足音、先代にそっくり！」':'トモリ「おかえり！ 門を開けるね」',2400);
+  skillUI();
+}
+function towerLine(){
+  if(!S.loop)return 'コトン……塔の奥から、タマゴと同じ音がする。';
+  if(S.ancestors.length&&S.bossWin===S.generationBossStart)return '「前に来た子と、足音がすこし違うね」';
+  return 'トモリ「合図は覚えてる？ コトン、コトン……」';
+}
+function towerEnding(){
+  if(!S.loop)return 'トモリ「タマゴの中から、コトンって呼んだよね。あのとき風見灯から返事したの、ぼくだよ」';
+  if(RS.firstOfGeneration&&S.ancestors.length){
+    const prev=S.ancestors.at(-1);
+    return 'トモリ「'+familyName(prev.form,prev.family)+'の灯りも、君の灯りも、ここで一緒に輝いてるよ」';
+  }
+  const memory=S.growth.discoveries?.at(-1)??S.growth.worlds?.at(-1);
+  if(nightCount()===9)return 'トモリ「今夜は九つの星座が全部見える。タマゴの中からも見えるかな？」';
+  if(memory!=null)return 'トモリ「'+MAP[memory].nm+'からも、君の足音が聞こえてきたよ」';
+  return 'トモリ「今度はぼくが、まだ見ぬタマゴに返事を届ける番だね」';
+}
 function canPassOnGeneration() {
   return (mode==='care'||mode==='panel') && !S.pendingEvo && hasNewEgg();
 }
@@ -1190,9 +1241,9 @@ function openPlaza(){
     box.id='plazaView';
     const final=F().lv===4||F().sp, win=S.bossWin>S.generationBossStart;
     const info=el('div','backup-info');
-    info.append(el('div',null,(final?'✓':'◇')+' 完全体か特別進化　'+(win?'✓':'◇')+' 今の代でボス撃破'));
+    info.append(el('div',null,(final?'✓':'◇')+' 完全体か特別進化　'+(win?'✓':'◇')+' 今の代で殻を開く'));
     const ready=canPassOnGeneration();
-    info.append(el('small',null,ready?'新しいタマゴを見つけた！ 今の相棒と冒険を続けてもいいよ。':'両方達成すると、次のタマゴを迎えられるよ。'));
+    info.append(el('small',null,ready?'トモリが見守るタマゴだよ。今の相棒と冒険を続けてもいいよ。':'両方達成すると、次のタマゴを迎えられるよ。'));
     box.append(info);
     if(ready){
       const offer=el('button','act wide','次のタマゴを見る');
@@ -1235,6 +1286,7 @@ function confirmEgg(){
 }
 function drawPlaza(){
   const egg=$('eggView');
+  if(egg)drawImg(tomoriPose(),188,22+3*Math.sin(t*3),2);
   const prior=S.ancestors.slice(-4);
   const images=egg?[petSprite(),petSprite(0)]:[...prior.map(ancestorSprite),petSprite()];
   const width=Math.min(68,224/images.length);
@@ -1373,7 +1425,52 @@ const creatureColors={
   plug:['#42cdea','#29528f'],idol:['#a9b878','#437769'],boss:['#8850d8','#ffd34b'],
   rush:['#a67bff','#fff28b'],closed:['#36ce9f','#ffb843']
 };
+// 風見灯と同じ金色の火を運ぶ、小さな蛾の灯守。
+const hostPalette={d:'#302054',v:'#6941b4',l:'#b78bff',a:'#d28037',y:'#ffcc4c',h:'#fff7ae',
+  b:'#59e3cd',c:'#cffff2',f:'#ffe0a1',r:'#ff885b',m:'#b13d49',s:'#75434d'};
+const TOMORI=[0,1].map(step=>mkSpr([
+  '.......h........',
+  '...o..hyh...o...',
+  '..oyo.oro..oyo..',
+  '...osooooooso...',
+  '....oyhhhhyo....',
+  '...oyhffffhyo...',
+  step?'.ooyffpffpffyoo.':'...yffpffpffy...',
+  step?'ocbyffpffpffybco':'.ooyffpffpffyoo.',
+  step?'obwyrffssffrywbo':'ocbyrffssffrybco',
+  '.oboyffffffyobo.',
+  '..ocoybbbbyoco..',
+  step?'...ooabyybaoo...':'.obooabyybaoobo.',
+  step?'....osahhaso....':'..ooosahhasooo..',
+  '.....oyrryo.....',
+  '......oooo......',
+  '................'
+],hostPalette));
+function tomoriPose(){return TOMORI[Math.floor(t*6)%2]}
+function hostFrame(hp,blink){
+  const locked=hp===3, mask=hp>=2;
+  return mkSpr([
+    '.o....oooo....o.',
+    '.oy..oyhhyo..yo.',
+    '.ohyooyyyyooyho.',
+    '..oyyaahhaayyo..',
+    '..oayyyrryyyao..',
+    '.ooddaaaaaaddoo.',
+    '.ovvlllllllvvvo.',
+    '..oddddddddddo..',
+    mask?'..olvvvbbvvvlo..':'..olvoyhhyovlo..',
+    mask?'.ovddvvaavvddvo.':'.ovoyhffffhyovo.',
+    locked?'olvoddddddddovlo':mask?'olvoddddfffyovo.':'.odyffpffpffydo.',
+    locked?'ovvdccvddvccdvvo':mask?'ovvdccvdffpfydo.':'.odyffpffpffydo.',
+    locked?'ovvoddddddddovvo':mask?'ovvoddddfrfyovo.':'.olyrffssffrylo.',
+    locked?'.odoovvyyvvoodo.':'.odooyffffyoodo.',
+    '...ovvvaavvvo...',
+    '...oooo..oooo...'
+  ].map((row,i)=>blink&&i===11?row.replaceAll('c','v').replaceAll('p','f'):row),hostPalette);
+}
+const HOST_FRAMES=[null,...[1,2,3].map(hp=>[hostFrame(hp,false),hostFrame(hp,true)])];
 function creatureFrame(kind,step,blink){
+  if(kind==='boss')return HOST_FRAMES[3][Number(blink)];
   const [b,a]=creatureColors[kind];
   return bake({pal:{b,a,w:'#fff4d3',r:'#ff8197',l:'#88ed5b',y:'#ffe156',d:'#4d3057',c:'#5cffe8'},
     body(g){
@@ -1399,7 +1496,7 @@ function creatureFrame(kind,step,blink){
       }
       if(kind==='spiky')for(const x of [2,6,10,13])D(g,x,5,2,4,'a');
       if(kind==='hopper'){pair(5,4,2,3,'b');R(g,5,2,5,4,'w')}
-      if(kind==='charger'||kind==='flyer'||kind==='boss'){
+      if(kind==='charger'||kind==='flyer'){
         for(let j=0;j<5;j++)R(g,2,2+j,2+j,2+j,'a');
         PX(g,[[3,5],[4,6]],'r');
       }
@@ -1413,7 +1510,6 @@ function creatureFrame(kind,step,blink){
         if(kind==='nut'){E(g,9,2,2.7,1.2,'l');setc(g,7,3,'d');PX(g,[[4,6],[6,5]],'w')}
         else {D(g,7.5,5,2.6,1.8,'y');R(g,2,7,7,7,'w')}
       }
-      if(kind==='boss'){R(g,5,2,7,5,'a');R(g,5,1,5,2,'a');R(g,7,1,7,2,'a');R(g,7,3,7,4,'r')}
       if(kind==='crab')pair(5,6,1.8,2,'w');
       if(kind==='rush')D(g,7.5,5,2.6,2.5,'y');
     },
@@ -1425,7 +1521,7 @@ function creatureFrame(kind,step,blink){
       if(blink)R(g,4,y+1,5,y+1,l);
       else{
         R(g,4,y,5,y+2,l);PX(g,[[4,y]],'e');
-        if(kind==='boss'||kind==='charger')PX(g,[[3,7],[4,7],[5,8]],'p');
+        if(kind==='charger')PX(g,[[3,7],[4,7],[5,8]],'p');
       }
       if(kind==='crab'){R(g,6,10,7,10,'p');R(g,7,11,7,11,'w')}
       else if(kind==='nut'||kind==='walker'){
@@ -1437,7 +1533,6 @@ function creatureFrame(kind,step,blink){
       else{
         R(g,7,11,7,11,'d');
         if(['flyer','puff','rush','ember','hopper'].includes(kind))R(g,7,12,7,12,'r');
-        if(kind==='boss')PX(g,[[6,12]],'e');
         if(kind==='idol')R(g,6,11,7,11,'d');
         else R(g,3,y+3,4,y+3,'r');
       }
@@ -2351,7 +2446,7 @@ $('aPlay').onclick = () => {
     if (S.ancestors.length) S.exp=Math.min(EXPT[0],S.exp+2);
     else addExp(2);
     save();
-    beep(300, .1, 'triangle', .08, 360); showMsg('タマゴが 熱を 帯びてきた…');
+    tapShell(S.exp===2); showMsg(S.exp===2?'コトン……遠くで同じ音がした。':'タマゴが 熱を 帯びてきた…');
   }
   else {
     if (S.energy < 8) return showMsg('疲れてて 遊べないよ');
@@ -2397,7 +2492,7 @@ const enemyGuide={
   flyer:'大きな耳と小さな翼。上下しながら飛び回る。',
   turret:'その場でじっと待ち、近づくと光の玉を飛ばす。',
   rush:'スターを取ると集まる。光っている間に体当たり！',
-  boss:'ホストタワーの主。王冠を目印に、上から踏もう。'
+  boss:'ホストタワーを守る大きな殻。中からコトンと音がする。光る留め具を3回踏もう。'
 };
 let selectedFoe='nut';
 const enemyName=k=>EDEF[k]?.nm??(k==='boss'?'ホスト':'キラポン');
@@ -2407,7 +2502,9 @@ $('bestiary').onclick=()=>openPanel('敵キャラ図鑑',box=>{
   function select(k){
     selectedFoe=k;
     for(const b of grid.children)b.setAttribute('aria-pressed',String(b.dataset.kind===k));
-    info.textContent=enemyGuide[k];
+    info.textContent=k==='boss'&&S.loop>0&&S.bossWin>0
+      ?'灯守トモリ。風見灯に返事を届けたあと、塔を守るホストの殻から出られなくなっていた。'
+      :enemyGuide[k];
   }
   for(const k of Object.keys(enemyGuide)){
     const b=el('button'),img=el('img');
@@ -2422,10 +2519,12 @@ function drawFoePortrait(){
   const scale=k==='boss'?6:5;
   const hop=airborne?10+Math.sin(t*4)*6:['hopper','ember','nut'].includes(k)?Math.abs(Math.sin(t*4))*10:0;
   alpha(.4,()=>rect(100,99,56,4,OUT));
-  drawImg(enemyPose(k,t),128-8*scale,100-16*scale-hop,scale);
+  if(k==='boss'&&S.loop>0&&S.bossWin>0){
+    drawImg(enemyPose(k,t),47,35,4);drawImg(tomoriPose(),145,27+3*Math.sin(t*4),5);
+  }else drawImg(enemyPose(k,t),128-8*scale,100-16*scale-hop,scale);
   rect(0,109,VW,51,'#101630');
   ctx.save();ctx.textAlign='center';ctx.fillStyle='#fff3b3';ctx.font='bold 14px sans-serif';
-  ctx.fillText(enemyName(k),128,139);ctx.restore();
+  ctx.fillText(k==='boss'&&S.loop>0&&S.bossWin>0?'ホスト と トモリ':enemyName(k),128,139);ctx.restore();
 }
 function showDetail(i) {
   dexSel = i; const known = S.dex.includes(i), f = FORMS[i], d = $('ddetail'); d.textContent = '';
@@ -2477,7 +2576,7 @@ const STAGE_GUIDE = [
   '赤い点滅のあと火柱。消えるのを待って進もう。敵を倒すと進化の手がかり。',
   '土管を足場に進む。ハテナ箱のスターを探そう。',
   '橋は乗ると崩れる。立ち止まらず向こう岸へ。',
-  'ホストの頭が狙い目。攻撃の間に上から踏もう。'
+  '塔の王冠からコトンと音がする。光る留め具を上から3回踏もう。'
 ];
 function makeStageCard(node, favorite, bonus) {
   const {id,th}=node, theme=TH[th];
@@ -2607,7 +2706,7 @@ function joinLintAtBoss(p) {
   RS.helper = {ready: true};
   ring(p.x+p.w/2,p.y+6,6,19,.45,'#6fffd4',.95);
   beep(630,.2,'triangle',.06,1030);
-  showMsg('リントが来てくれた！ ボス戦で一度守ってくれる',1800);
+  tapShell(true);showMsg('リント「中に誰かいる！ 留め具を踏んで！」',2100);
   skillUI();
 }
 
@@ -2694,7 +2793,8 @@ function startRun(node,revisit=false,lintReplay=false) {
   }
   mode = 'run'; document.body.classList.remove('mapping'); document.body.classList.add('running'); $('msg').className = '';
   ui();
-  const openingTip = lintReplayAllowed ? 'リントについていこう' : RS.helper ? 'リントが合流！ この面で一度守ってくれる' : '？を下から叩こう';
+  const openingTip = node.th==='boss'?towerLine():lintReplayAllowed ? 'リントについていこう' : RS.helper ? 'リントが合流！ この面で一度守ってくれる' : '？を下から叩こう';
+  if(node.th==='boss')tapShell(true);
   if(!guiding()) showMsg((revisit?'食材探し　':'WORLD ') + stageNo(node.id) + '\n' + TH[node.th].ic + ' ' + node.nm + '\n' + openingTip, 1900);
   if (tired()) setTimeout(() => { if(mode==='run') showMsg('疲れてる…ゆっくりしか 動けない', 2000); }, 1900);
 }
@@ -2934,7 +3034,7 @@ const RUN_TIPS = [
   '赤い点滅で火柱の予告。消えたら進める',
   '白いスターを取ったら体当たりで進もう',
   '崩れる橋では止まらず渡り切ろう',
-  'ホストは上から踏める。向きが変わる時が狙い目'
+  'ホストの留め具を3回踏もう。折り返しが狙い目'
 ];
 function skillUI() {
   const btn=$('bSkill'), kind=currentSkill(), charged=RS.ammo>0, cooling=RS.cool>0;
@@ -2959,7 +3059,10 @@ function skillUI() {
   const beat=Math.floor((P1.x/T-RS.finale)/8);
   const finishHint=!inRoom&&RS.beats?.[beat]&&mode==='run'
     ? '終盤 '+(beat+1)+'/'+RS.beats.length+'　'+({P:'土管の手前で高くジャンプ',G:'ビットの弧に沿って穴を越えよう',B:'橋は崩れる前に渡り切ろう',H:'段差を登り、着地先を確認'})[RS.beats[beat]]:'';
-  setRunLabel('runTip',hint?hint[1]:finishHint||tip);
+  const host=!inRoom&&curNode.th==='boss'&&enemies.find(e=>e.kind==='boss');
+  const towerTip=host&&RS.boss?'トモリが門を開けた！ 右の旗へ':
+    host&&P1.x>host.minX-32?'光る留め具を上から踏もう　あと'+host.hp+'回':'';
+  setRunLabel('runTip',hint?hint[1]:towerTip||finishHint||tip);
   const label=kind ? kind+(boosted()?'＋':'')+' ×'+RS.ammo : '技';
   const sub=!kind?(orbs?'オーブ':'なし'):cooling?RS.cool.toFixed(1)+'秒':RS.borrow>0?Math.ceil(RS.borrow)+'秒':'技';
   setRunLabel('bSkill',label+'\n'+sub);
@@ -2972,12 +3075,7 @@ function setRunLabel(id,value) {
 }
 function skillHit(e,kind) {
   if(e.kind==='boss') {
-    if(RS.bossHits>=2 || e.flash>0) return;
-    RS.bossHits++; e.hp--; e.flash=.4;
-    if(e.hp<=0) {
-      e.alive=false; bossDown(); S.coins+=7.5; addExp(7.5); increaseStat('str',2.25);
-      showMsg('ホストを 倒した！',1600);
-    }
+    unsealHost(e,'skill');
   } else if(kind==='氷') e.frozen=4+statLevel('int')*.25;
   else killEnemy(e,'skill');
   burst(e.x+e.w/2,e.y,E_COL[kind],7);
@@ -3495,13 +3593,13 @@ function updateRun(dt) {
     if (p.x < e.x + e.w && p.x + p.w > e.x && p.y < e.y + e.h && p.y + p.h > e.y) {
       const stomp = p.vy > 0 && p.y + p.h - e.y < (k === 'boss' ? 12 : 9);
       if (p.star > 0) {                                   // スター：ふれた敵を倒す
-        if (k === 'boss') { if (e.flash <= 0) { e.hp--; e.flash = .6; burst(e.x + 10, e.y + 4, '#ff4a7a', 8); if (e.hp <= 0) { e.alive = false; bossDown(); S.coins += 15; addExp(15); increaseStat('str',4); burst(e.x + 10, e.y + 8, '#ffe14d', 24); showMsg('ホストを 倒した！', 1800); } } }
+        if (k === 'boss') unsealHost(e,'star');
         else killEnemy(e, 'star');
       } else if (k === 'shell' && e.st === 'still') {     // 甲羅を蹴とばす
         if (e.kick <= 0) { e.st = 'slide'; e.vx = (p.x + p.w / 2 < e.x + e.w / 2 ? 1 : -1) * 150; e.kick = .25; beep(420, .1, 'square', .05, 700); if (stomp) p.vy = -120; }
       } else if (stomp && k !== 'spiky') {
         p.vy = -170; increaseStat('str',.5); beep(300, .12, 'square', .06, 120);
-        if (k === 'boss') { e.hp--; e.flash = .4; burst(e.x + 10, e.y + 4, '#ff4a7a', 8); if (e.hp <= 0) { e.alive = false; bossDown(); S.coins += 15; addExp(15); increaseStat('str',4); burst(e.x + 10, e.y + 8, '#ffe14d', 24); showMsg('ホストを 倒した！', 1800); } }
+        if (k === 'boss') unsealHost(e,'stomp');
         else if (k === 'shell') { if (e.st === 'walk') { e.st = 'still'; e.vx = 0; e.h = 6; e.y = GROUND * T - 6; e.kick = .25; dropFor(e); burst(e.x + 5, e.y + 3, '#ffe14d', 6); } else { e.st = 'still'; e.vx = 0; e.kick = .25; } }
         else killEnemy(e, 'stomp');
       } else if (!(k === 'shell' && e.kick > 0)) hurt(p);
@@ -3531,7 +3629,8 @@ function startGoal() {
   RS.used = RS.tl0 - tleft; mode = 'goal'; p.x = poleX() - p.w + 1; p.vx = p.vy = 0; p.face = 1; p.inv = 0; p.star = 0; keys.l = keys.r = 0;
   if(guiding()){
     skillUI();
-    setRunLabel('runTip','ミオ「風見灯がともったよ！」');
+    setRunLabel('runTip','ミオ「コトン……塔からも返事が聞こえた！」');
+    tapShell(true);
   }
   beep(700, .5, 'triangle', .07, 300); showMsg(tier + '  +' + pts + '◆', 1600);
   S.coins += pts; addExp(Math.round(pts / 2));
@@ -3573,7 +3672,7 @@ function clearStage() {
   if (bossRetreat()) {
     runResult.retryNode=nd;
     runResult.reward='拾った食材とビットは持ち帰ったよ。';
-    runResult.next='ホストを倒して旗に触れると、次の周へ進めるよ。';
+    runResult.next='ホストの光る留め具を上から3回踏んでから、旗へ進もう。';
     save(); cloudSave();
     return;
   }
@@ -3588,6 +3687,7 @@ function clearStage() {
   markGrowth('adventure');
   rememberGrowth('worlds',nd.id);
   const unlockedHelp=boss && RS.boss && S.loop===0;
+  if(boss&&RS.boss)runResult.tower=towerEnding();
   S.retry=null; addExp(10); S.coins += 10; S.joy = Math.min(100, S.joy + 10);
   const gains=STAT_PROGRESS.map((stat,i)=>increaseStat(stat.key,th.b[i]));
   S.clears++; S.coins = Math.round(S.coins);
@@ -3596,9 +3696,9 @@ function clearStage() {
   const got = awardItems(nd); save(); cloudSave(); beep(660, .6, 'triangle', .08, 1320);
   const items=got.map(i=>i.ic+' '+i.nm).join('　');
   runResult.reward='クリア報酬　◆ +10　'+bonusText(th,gains)+(items?'｜入手 '+items:'');
-  runResult.next=unlockedHelp?'次の周からリントが同行するよ。':boss?'次の周へ進めるよ。':
+  runResult.next=unlockedHelp?'リント「次の旅も、ぼくが一緒に行くよ！」':boss?'次の周へ進めるよ。':
     nd.nx.length>1?'次は分かれ道。マップで行き先を選ぼう。':nd.nx.length?'次は '+MAP[nd.nx[0]].nm+'。':'';
-  if(boss&&hasNewEgg())runResult.next+=' 育成に戻ると新しいタマゴを迎えられるよ。';
+  if(boss&&hasNewEgg())runResult.next+=' 広場で次のタマゴを迎えられるよ。';
 }
 function presentRunResult() {
   if (!runResult || !$('runResult').hidden) return;
@@ -3606,6 +3706,11 @@ function presentRunResult() {
   $('msg').className='';
   $('resultMeta').textContent=result.retryNode?'帰還　／　ボス未撃破':result.revisit?'探索完了':result.stage+'　クリア';
   $('resultName').textContent=result.name;
+  $('towerStory').hidden=!result.tower;
+  if(result.tower){
+    $('towerFace').src=TOMORI[1].toDataURL();
+    $('towerText').textContent=result.tower;
+  }
   $('resultFacts').replaceChildren(...[['食材',result.food+' / 3'],['時間',result.seconds+' 秒'],['被ダメージ',result.hits+' 回']].map(([label,value])=>{
     const cell=el('div',null,label); cell.append(el('strong',null,value)); return cell;
   }));
@@ -3677,7 +3782,7 @@ function drawEnemy(e, camX) {
   const kind=k==='shell'&&e.st!=='walk'?'closed':k;
   const phase=t+Math.abs(e.bx??0)*.013;
   const shy=(k==='mole'||k==='idol')&&Math.abs(P1.x-e.x)<46;
-  const spr=shy&&k==='mole'?enemyFrames.mole[2]:enemyPose(kind,phase), sc=k==='boss'?2:1;
+  const spr=k==='boss'?HOST_FRAMES[e.hp][Number(phase%3.1<.13)]:shy&&k==='mole'?enemyFrames.mole[2]:enemyPose(kind,phase), sc=k==='boss'?2:1;
   const jump=k==='nut'&&e.ph%2<1.45?Math.abs(Math.sin(phase*10))*2:0;
   const lean=k==='charger'&&e.wind>0?Math.sin(phase*48):0;
   ctx.save();
@@ -3694,7 +3799,25 @@ function drawEnemy(e, camX) {
     alpha(.55,()=>rect(x-2,e.y-2,e.w+4,e.h+4,'#70ecff'));
     rect(x-2,e.y-2,e.w+4,2,'#efffff');
   }
-  if (k === 'boss') { rect(x, e.y - 19, e.w, 3, '#000'); rect(x, e.y - 19, e.w * e.hp / 3, 3, '#ff4a7a'); }
+  if(k==='boss'){
+    // 光の帯は踏み判定の上端。残っている錠と外れた錠を色分け。
+    rect(x-1,e.y-1,22,3,'#211c40');rect(x,e.y,20,1,Math.sin(t*7)>0?'#ffed8e':'#fff');
+    for(let i=0;i<3;i++){
+      const left=x-1+i*8, lit=i>=e.hp;
+      rect(left,e.y-25,6,6,'#271939');rect(left+1,e.y-24,4,4,lit?'#ffca53':'#8669ae');
+      rect(left+2,e.y-23,2,2,lit?'#fffbc2':'#322345');
+    }
+  }
+}
+function drawTowerGuide(){
+  if(inRoom||curNode.th!=='boss'||!RS.release)return;
+  const {x,y,at}=RS.release;
+  const age=Math.min(1,(t-at)/1.1), ease=age*age*(3-2*age);
+  const target=Math.min(castleX()+40,P1.x+32);
+  const tx=x+(target-x)*ease-cam,ty=y+(P1.y-23-y)*ease-28*Math.sin(Math.PI*age)+Math.sin(t*5)*2;
+  alpha(.23,()=>rect(tx-10,ty-8,20,18,'#ffe786'));
+  drawImg(tomoriPose(),tx-8,ty-8,1);
+  for(let i=0;i<3;i++)rect(tx-9-i*4,ty+Math.sin(t*7+i)*2,2,2,'#ffe799');
 }
 function drawRun(dt) {
   const th = curTh; ctx.save(); if (shakeT > 0) ctx.translate(Math.round((Math.random() - .5) * 2 * shakeA), Math.round((Math.random() - .5) * 2 * shakeA));
@@ -3770,6 +3893,7 @@ function drawRun(dt) {
   drawStatTrail();
   drawLintDetour();
   drawLint();
+  drawTowerGuide();
   if(!inRoom&&RS.visitLeft>0&&mode==='run'){
     const x=clamp(P1.x-cam-P1.face*29,0,VW-16), y=Math.max(26,P1.y-24+Math.sin(t*5)*3);
     drawImg(ancestorSprite(RS.visitor),x,y,1,P1.face<0);
@@ -3857,18 +3981,27 @@ function drawGoal() {
   rect(px, POLE_TOP, 3, GROUND * T - POLE_TOP, '#e8eaff'); rect(px, POLE_TOP, 1, GROUND * T - POLE_TOP, '#fff'); rect(px - 1, POLE_TOP - 4, 5, 5, '#ffd23f'); rect(px, POLE_TOP - 3, 2, 2, '#fff6a8');
   for (let j = 0; j < 9; j++) { const w = Math.round(14 - j * 1.5); if (w > 0) rect(px - w, fy + j, w, 1, th.ac); }
   rect(px - 14, fy, 1, 9, '#fff');
-  if(curNode.id===0&&px<VW+16){
+  if((curNode.id===0||curNode.th==='boss')&&px<VW+16){
     const y=POLE_TOP-9;
-    if(g)alpha(.36,()=>rect(px-9,y-6,21,19,'#ffe772'));
+    const on=curNode.th==='boss'?RS.boss:g;
+    if(on)alpha(.36,()=>rect(px-9,y-6,21,19,'#ffe772'));
     rect(px-4,y-2,11,11,'#352842');rect(px-2,y-4,7,2,'#352842');
-    rect(px-2,y,7,7,g?'#ffcb36':'#748397');
-    if(g){rect(px,y+1,3,5,'#fffbd8');rect(px-7,y+2,2,2,'#fffbd8');rect(px+9,y+2,2,2,'#fffbd8')}
+    rect(px-2,y,7,7,on?'#ffcb36':'#748397');
+    if(on){rect(px,y+1,3,5,'#fffbd8');rect(px-7,y+2,2,2,'#fffbd8');rect(px+9,y+2,2,2,'#fffbd8')}
   }
   /* お城 */
   const cx = castleX() - cam; if (cx < -60 || cx > VW + 60) return;
   rect(cx, 88, 48, 40, th.bk); rect(cx, 88, 48, 2, th.ac); rect(cx, 88, 2, 40, th.ac); rect(cx + 46, 88, 2, 40, th.ac);
   for (let i = 0; i < 6; i++) rect(cx + i * 8 + 1, 82, 5, 7, th.bk);
   rect(cx + 18, 106, 12, 22, '#07081c'); rect(cx + 19, 104, 10, 3, '#07081c'); alpha(.5, () => { rect(cx + 6, 96, 4, 6, th.ac); rect(cx + 38, 96, 4, 6, th.ac); });
+  if(curNode.th==='boss'){
+    const lit=RS.boss||RS.revisit;
+    rect(cx+17,106,14,22,lit?'#ffc75e':'#3d2956');
+    if(lit){
+      rect(cx+20,106,8,22,'#fff5ba');rect(cx+21,104,6,2,'#ffdc78');
+      for(let i=0;i<3;i++)rect(cx+14+i*9,94,3,4,'#fff499');
+    }else for(let i=0;i<4;i++)rect(cx+18+4*i,106,2,22,'#967bb3');
+  }
   const cfy = 66 - (g ? g.cflag : 0) * 0 + (1 - (g ? g.cflag : 0)) * 14; rect(cx + 23, 62, 2, 20, '#e8eaff'); for (let j = 0; j < 6; j++) rect(cx + 25, cfy + j, 8 - j, 1, '#ff5ad8');
 }
 // 遠景の目印と帰り道のひとこと。MAP の順。
@@ -3917,6 +4050,7 @@ function drawCare(dt) {
   gridBG(S.sleeping);
   if(mode==='panel'&&$('foeGrid')){drawFoePortrait();return}
   if(mode==='panel'&&($('plazaView')||$('eggView'))){drawPlaza();return}
+  if(mode==='care'&&!S.form&&S.ancestors.length)drawImg(tomoriPose(),183,41+4*Math.sin(t*3),2);
   if(mode==='care'&&!S.form&&S.ancestors.length)drawImg(ancestorSprite(S.ancestors.at(-1)),49,68-Math.abs(Math.sin(t*3))*4,2);
   if (mode === 'evolve') {
     const e = EVO_T - evoT; rect(0, 0, VW, VH, '#02030c');
@@ -3979,7 +4113,7 @@ function drawMap() {
 /* ====================== メインループ ====================== */
 let last = performance.now(), saveT = 0, uiT = 0, decT = 0, cloudT = 0, dayT = 0, achT = 0;
 function frame(now) {
-  const dt = Math.min((now - last) / 1000, .05); last = now; t += dt;
+  const dt = Math.max(0, Math.min((now - last) / 1000, .05)); last = now; t += dt;
   if (shakeT > 0) shakeT -= dt;
   if (mode === 'run') { if (hitstop > 0) hitstop -= dt; else updateRun(dt); }
   else if (mode === 'goal') { const sp = keys.j ? 3 : 1; for (let i = 0; i < sp && mode === 'goal'; i++) updateGoal(dt); }
