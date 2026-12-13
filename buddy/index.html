@@ -908,7 +908,22 @@ function awardItems(nd) {
   if (nd.th === 'boss' && RS.boss && RS.hurt <= 1) add('dark');
   return got;
 }
-// ガラドンは塔を守る殻。踏みつけ・スター・技で同じ留め具を外す。
+// こだまの塔。クリア時の周回加算前に、この旅の番人を記録する。
+const KEEPERS=[
+  {name:'ガラドン',friend:'トモリ',sign:'王冠',sound:'コトン',
+   tale:'風見灯に返事を届けたあと、王冠の殻「ガラドン」から出られなくなっていた。'},
+  {name:'モリガメ',friend:'ネム',sign:'双葉',sound:'カサカサ',call:'背中の森で、小さな芽が震えてる。',cry:'お日さま、どっち？',free:'やっと空が見える！',
+   tale:'トモリの灯りを追って、ここまで種を運んだよ。君の足あとに植えてもいい？',again:'あの足あと、今は木かげでお昼寝できるよ。'},
+  {name:'アメクジラ',friend:'シズク',sign:'潮吹き',sound:'ポツン',call:'雲の下で、雨つぶがひとつ。',cry:'雨を外に出して！',free:'ほら、雨のにおい！',
+   tale:'ネムの種に雨をあげたくて、海を丸ごと飲んじゃった。ひとしずくでよかったんだね。',again:'今日は葉っぱ一枚ぶんの雨を持ってきたよ。'},
+  {name:'ヒノツノ',friend:'カガリ',sign:'二本角',sound:'パチッ',call:'冷たい角の奥に、赤い火が見える。',cry:'火が消えちゃう！',free:'手をかざしてみて！',
+   tale:'雨の夜、芽が凍えないように火を抱いてたの。ほら、もうつぼみが開きそう！',again:'寒い夜は、花びらの中で眠ると暖かいんだ。'},
+  {name:'ホシフクロウ',friend:'ヨイ',sign:'星の翼',sound:'リン',call:'閉じた翼の下で、星が鳴ってる。',cry:'夜空まで届けて！',free:'見て、花が咲いたよ！',
+   tale:'みんなで咲かせた花の光を、星にしたよ。次のタマゴが夜でも道に迷わないように。',again:'あの星の下で、また小さな足音がしたよ。'}
+];
+const keeperIndex=()=>S.loop%KEEPERS.length;
+const keeper=()=>KEEPERS[keeperIndex()];
+// 踏みつけ・スター・技で同じ留め具を外す。
 function tapShell(echo=false){
   beep(300,.1,'triangle',.08,360);
   if(echo)beep(300,.14,'triangle',.045,360,.32);
@@ -927,7 +942,8 @@ function unsealHost(e,how){
   burst(x,e.y,'#ffcd57',9);
   ring(x,e.y,5,21,.4,'#8dfff1',.9);
   if(e.hp>0){
-    showMsg(e.hp===2?'コトン……中から音がする。':'「もう一度！ そこをたたいて！」',1200);
+    const k=keeper();
+    showMsg(e.hp===2?k.sound+'……中から音がする。':'「'+(k.cry||'もう一度！ そこをたたいて！')+'」',1200);
     return;
   }
   e.alive=false;
@@ -937,20 +953,23 @@ function unsealHost(e,how){
   S.bossWin++;
   S.coins+=skill?7.5:15;addExp(skill?7.5:15);increaseStat('str',skill?2.25:4);
   burst(x,e.y+8,'#ffe14d',24);
-  showMsg(S.loop===0?'「やっと出られた！ ぼくはトモリ」':RS.firstOfGeneration?'トモリ「その足音、先代にそっくり！」':'トモリ「おかえり！ 門を開けるね」',2400);
+  const k=keeper();
+  showMsg(!S.loop?'「やっと出られた！ ぼくはトモリ」':k.friend+'「'+(S.loop>=KEEPERS.length?'おかえり！ 門を開けるね':k.free)+'」',2400);
   skillUI();
 }
 function towerLine(){
   if(!S.loop)return 'コトン……ガラドンの中から、タマゴと同じ音がする。';
-  if(S.ancestors.length&&S.bossWin===S.generationBossStart)return '「前に来た子と、足音がすこし違うね」';
-  return 'トモリ「合図は覚えてる？ コトン、コトン……」';
+  const k=keeper();
+  return k.name+'　'+(S.loop>=KEEPERS.length?'「また会えたね。'+k.sound+'……」':k.call);
 }
 function towerEnding(){
   if(!S.loop)return 'トモリ「タマゴの中から、コトンって呼んだよね。あのとき風見灯から返事したの、ぼくだよ」';
+  const k=keeper(), story=S.loop>=KEEPERS.length?k.again:k.tale;
   if(RS.firstOfGeneration&&S.ancestors.length){
     const prev=S.ancestors.at(-1);
-    return 'トモリ「'+familyName(prev.form,prev.family)+'の灯りも、君の灯りも、ここで一緒に輝いてるよ」';
+    return k.friend+'「'+familyName(prev.form,prev.family)+'もここを通ったよ。'+(keeperIndex()?story:'君の灯りも、ここで一緒に輝いてるよ')+'」';
   }
+  if(keeperIndex())return k.friend+'「'+story+'」';
   const memory=S.growth.discoveries?.at(-1)??S.growth.worlds?.at(-1);
   if(nightCount()===9)return 'トモリ「今夜は九つの星座が全部見える。タマゴの中からも見えるかな？」';
   if(memory!=null)return 'トモリ「'+MAP[memory].nm+'からも、君の足音が聞こえてきたよ」';
@@ -1447,9 +1466,36 @@ const TOMORI=[0,1].map(step=>mkSpr([
   '................'
 ],hostPalette));
 function tomoriPose(){return TOMORI[Math.floor(t*6)%2]}
-function hostFrame(hp,blink){
+// 殻の上半分と小さな番人の耳・翼を対称のドットで描く。
+const mirrorRows=rows=>rows.map(r=>r+[...r].reverse().join(''));
+const shellArt=[
+  null,
+  {pal:{d:'#183932',v:'#307553',l:'#91da55',a:'#77432e',y:'#cb813d',h:'#fff3a4',b:'#a7ff47',f:'#e5ffb3',r:'#ff957a'},
+   top:['.oooo...','.olllo..','..ovllo.','...oovoo','...oolva','..olvvya','.olvayhh','.ovvayaa'],
+   ears:['..oooo..','..olllo.','...ovloo','....oovv','....oyll']},
+  {pal:{d:'#182e64',v:'#337ac9',l:'#79edff',a:'#337ba9',y:'#a9f6ff',h:'#ffffff',b:'#fcd562',f:'#b5f6ff',r:'#ed83bd'},
+   top:['...oo...','..olwo..','..oo.oo.','.o...owl','owo...ol','...oooow','..olwwll','.olllvvv'],
+   ears:['.....oo.','....olwo','....olll','.....oll','...oolww']},
+  {pal:{d:'#542037',v:'#b83932',l:'#ff8950',a:'#893132',y:'#ffbd33',h:'#fff7a0',b:'#ffe359',f:'#ffe6ac',r:'#fa6040'},
+   top:['.oo.....','.oho....','.oyho..o','.oyyo.oh','..oayooh','..ovayhy','..olvvyy','.ovvddva'],
+   ears:['.......o','..o...oh','..oy.ohh','..ohyoyy','...oyyhh']},
+  {pal:{d:'#261c50',v:'#5842a1',l:'#c38bff',a:'#7758bc',y:'#ffe977',h:'#ffffce',b:'#f499fc',f:'#f6dbff',r:'#ff8ab4'},
+   top:['o.......','olo....o','ovlo..oy','ovvlo.oy','.ovvlooy','.olvvyhh','..olvvyh','.ovddvvy'],
+   ears:['.o......','.olo...y','..olloyh','..ovvlly','...olhhh']}
+];
+function friendFrame(id,step){
+  const a=shellArt[id];
+  return mkSpr(mirrorRows([...a.ears,'..oyffff','..offpff','..offpff',
+    ['',step?'ooyrrffs':'..oyrrfs',step?'oofrfffs':'..ofrffs',step?'olyrfffs':'..oyrffs',step?'olyrrffy':'..oyrrfy'][id],
+    step?'oloyffff':'o.oyffff',step?'.ovoybbb':'oloooybb',
+    step?'..oooyyy':'.ovoyyyy','....oayy',step?'....ooao':'.....oao','.....oo.','........']),{...hostPalette,...a.pal});
+}
+const FRIENDS=KEEPERS.map((_,i)=>i?[friendFrame(i,0),friendFrame(i,1)]:TOMORI);
+function friendPose(i){return FRIENDS[i][Math.floor(t*6)%2]}
+function hostFrame(hp,blink,id){
+  const art=shellArt[id];
   const locked=hp===3, mask=hp>=2;
-  return mkSpr([
+  const rows=[
     '.o....oooo....o.',
     '.oy..oyhhyo..yo.',
     '.ohyooyyyyooyho.',
@@ -1466,11 +1512,19 @@ function hostFrame(hp,blink){
     locked?'.odoovvyyvvoodo.':'.odooyffffyoodo.',
     '...ovvvaavvvo...',
     '...oooo..oooo...'
-  ].map((row,i)=>blink&&i===11?row.replaceAll('c','v').replaceAll('p','f'):row),hostPalette);
+  ];
+  if(art){
+    rows.splice(0,8,...mirrorRows(art.top));
+    if(locked){
+      const faces=[null,['olvoddddddddovlo','ovvdccvddvccdvvo','ovvoddaaaaddovvo'],['olvoddddddddovlo','ovvdccddddccdvvo','olllwwwwwwwwlllo'],['olvolvddddvlovlo','ovvddccddccddvvo','ovvodyyddyyodvvo'],['olvohhyddyyhovlo','ovohccyddyccyhvo','olvohhyayyhhovlo']];
+      rows.splice(10,3,...faces[id]);
+    }
+  }
+  return mkSpr(rows.map((row,i)=>blink&&i===11?row.replaceAll('c','v').replaceAll('p','f'):row),art?{...hostPalette,...art.pal}:hostPalette);
 }
-const HOST_FRAMES=[null,...[1,2,3].map(hp=>[hostFrame(hp,false),hostFrame(hp,true)])];
+const SHELLS=KEEPERS.map((_,i)=>[null,...[1,2,3].map(hp=>[hostFrame(hp,false,i),hostFrame(hp,true,i)])]);
 function creatureFrame(kind,step,blink){
-  if(kind==='boss')return HOST_FRAMES[3][Number(blink)];
+  if(kind==='boss')return SHELLS[0][3][Number(blink)];
   const [b,a]=creatureColors[kind];
   return bake({pal:{b,a,w:'#fff4d3',r:'#ff8197',l:'#88ed5b',y:'#ffe156',d:'#4d3057',c:'#5cffe8'},
     body(g){
@@ -2495,20 +2549,25 @@ const enemyGuide={
   boss:'こだまの塔を守る王冠の殻。中からコトンと音がする。光る留め具を3回踏もう。'
 };
 let selectedFoe='nut';
-const enemyName=k=>EDEF[k]?.nm??(k==='boss'?'ガラドン':'キラポン');
+const towerKeys=KEEPERS.map((_,i)=>i?'boss'+i:'boss');
+const keeperKnown=i=>S.loop>i&&S.bossWin>0;
+const enemyName=k=>EDEF[k]?.nm??(KEEPERS[towerKeys.indexOf(k)]?.name??'キラポン');
 $('bestiary').onclick=()=>openPanel('敵キャラ図鑑',box=>{
   const info=el('div','backup-info'),grid=el('div');
   grid.id='foeGrid';info.id='foeHint';info.setAttribute('aria-live','polite');
   function select(k){
     selectedFoe=k;
     for(const b of grid.children)b.setAttribute('aria-pressed',String(b.dataset.kind===k));
-    info.textContent=k==='boss'&&S.loop>0&&S.bossWin>0
-      ?'灯守トモリ。風見灯に返事を届けたあと、王冠の殻「ガラドン」から出られなくなっていた。'
-      :enemyGuide[k];
+    const i=towerKeys.indexOf(k),boss=KEEPERS[i];
+    info.textContent=!boss?enemyGuide[k]:keeperKnown(i)
+      ?(i?boss.friend+'「'+boss.tale+'」':'灯守トモリ。'+boss.tale)
+      :i?boss.sign+'が目印。'+boss.call+' 光る留め具を3回踏もう。':enemyGuide.boss;
   }
-  for(const k of Object.keys(enemyGuide)){
-    const b=el('button'),img=el('img');
-    img.src=enemyFrames[k][0].toDataURL();img.alt='';
+  const entries=[...Object.keys(enemyGuide),...towerKeys.slice(1,S.loop+1)];
+  if(!entries.includes(selectedFoe))selectedFoe='nut';
+  for(const k of entries){
+    const b=el('button'),img=el('img'),i=towerKeys.indexOf(k);
+    img.src=(i<0?enemyFrames[k][0]:SHELLS[i][3][0]).toDataURL();img.alt='';
     b.append(img,enemyName(k));b.dataset.kind=k;b.onclick=()=>select(k);
     grid.append(b);
   }
@@ -2516,15 +2575,16 @@ $('bestiary').onclick=()=>openPanel('敵キャラ図鑑',box=>{
 });
 function drawFoePortrait(){
   const k=selectedFoe, airborne=['flyer','puff','rush'].includes(k);
-  const scale=k==='boss'?6:5;
+  const i=towerKeys.indexOf(k), scale=i>=0?6:5;
+  const pose=i>=0?SHELLS[i][3][Number(t%3.1<.13)]:enemyPose(k,t);
   const hop=airborne?10+Math.sin(t*4)*6:['hopper','ember','nut'].includes(k)?Math.abs(Math.sin(t*4))*10:0;
   alpha(.4,()=>rect(100,99,56,4,OUT));
-  if(k==='boss'&&S.loop>0&&S.bossWin>0){
-    drawImg(enemyPose(k,t),47,35,4);drawImg(tomoriPose(),145,27+3*Math.sin(t*4),5);
-  }else drawImg(enemyPose(k,t),128-8*scale,100-16*scale-hop,scale);
+  if(i>=0&&keeperKnown(i)){
+    drawImg(pose,47,35,4);drawImg(friendPose(i),145,27+3*Math.sin(t*4),5);
+  }else drawImg(pose,128-8*scale,100-16*scale-hop,scale);
   rect(0,109,VW,51,'#101630');
   ctx.save();ctx.textAlign='center';ctx.fillStyle='#fff3b3';ctx.font='bold 14px sans-serif';
-  ctx.fillText(k==='boss'&&S.loop>0&&S.bossWin>0?'ガラドン と トモリ':enemyName(k),128,139);ctx.restore();
+  ctx.fillText(i>=0&&keeperKnown(i)?enemyName(k)+' と '+KEEPERS[i].friend:enemyName(k),128,139);ctx.restore();
 }
 function showDetail(i) {
   dexSel = i; const known = S.dex.includes(i), f = FORMS[i], d = $('ddetail'); d.textContent = '';
@@ -2765,7 +2825,7 @@ $('skipHome').onclick=$('skipRun').onclick=()=>{
   if(!saved)showMsg('案内を終了。保存できず次回また表示されることがあります',3000);
 };
 $('guideBook').onclick=()=>openPanel('ミオの冒険ガイド',box=>{
-  for(const line of ['相棒との出会い｜タマゴを3回温めよう。「いくぞ！」から地図へ。','原っぱ｜▶ で歩き、ジャンプを長く押すと高く跳べるよ。緑の？は真下から叩こう。','風見灯｜小さな旗は再開地点。大きな旗に触れるとクリア！ 森か洞窟へ進もう。','食卓｜拾った食材は「ご飯」で相棒に。ハートが減ったら食事や睡眠で回復。','旅の目標｜相棒を育ててこだまの塔のガラドンに挑もう。'])box.append(el('p','backup-info',line));
+  for(const line of ['相棒との出会い｜タマゴを3回温めよう。「いくぞ！」から地図へ。','原っぱ｜▶ で歩き、ジャンプを長く押すと高く跳べるよ。緑の？は真下から叩こう。','風見灯｜小さな旗は再開地点。大きな旗に触れるとクリア！ 森か洞窟へ進もう。','食卓｜拾った食材は「ご飯」で相棒に。ハートが減ったら食事や睡眠で回復。','旅の目標｜相棒を育ててこだまの塔の'+keeper().name+'に挑もう。'])box.append(el('p','backup-info',line));
 });
 function startRun(node,revisit=false,lintReplay=false) {
   if (S.energy <= 0 || S.sleeping) return;
@@ -3034,7 +3094,7 @@ const RUN_TIPS = [
   '赤い点滅で火柱の予告。消えたら進める',
   '白いスターを取ったら体当たりで進もう',
   '崩れる橋では止まらず渡り切ろう',
-  'ガラドンの留め具を3回踏もう。折り返しが狙い目'
+  'の留め具を3回踏もう。折り返しが狙い目'
 ];
 function skillUI() {
   const btn=$('bSkill'), kind=currentSkill(), charged=RS.ammo>0, cooling=RS.cool>0;
@@ -3048,7 +3108,7 @@ function skillUI() {
   $('runTrack').value=clamp(Math.round(100*(P1.x+P1.w/2)/poleX()),0,100);
   const status=RS.night?'星の裏道　残り '+Math.ceil(RS.night.seconds)+'秒':inRoom?'秘密の部屋':'中間旗 '+active+' / '+RS.flags.length;
   const ability=inRoom?'技はお休み':!charged?'技を使い切った':!kind?(orbs?'色つき？で技を借りよう':'技なし'):(kind+'の技'+(boosted()?'＋':'')+' 残り'+RS.ammo+'回');
-  const tip=RS.night?'星を3つ集めよう。地上で ▼ を押すと戻る':inRoom?(RS.roomPuzzle.claimed?'宝箱で ▼ 星の裏道へ　右の土管で ▼ 出口へ':'光の印を3つで宝箱が開くよ。出口の土管で ▼'):RS.lintDetour&&RS.lintDetourOpen&&!S.owned.includes('lintPin')?'リントの光る足場で、上のバッジへ':RUN_TIPS[curNode.id];
+  const tip=RS.night?'星を3つ集めよう。地上で ▼ を押すと戻る':inRoom?(RS.roomPuzzle.claimed?'宝箱で ▼ 星の裏道へ　右の土管で ▼ 出口へ':'光の印を3つで宝箱が開くよ。出口の土管で ▼'):RS.lintDetour&&RS.lintDetourOpen&&!S.owned.includes('lintPin')?'リントの光る足場で、上のバッジへ':(curNode.th==='boss'?keeper().name:'')+RUN_TIPS[curNode.id];
   setRunLabel('stageInfo',status);
   setRunLabel('stageSkill',ability);
   setRunLabel('stageAssist',helper);
@@ -3060,7 +3120,7 @@ function skillUI() {
   const finishHint=!inRoom&&RS.beats?.[beat]&&mode==='run'
     ? '終盤 '+(beat+1)+'/'+RS.beats.length+'　'+({P:'土管の手前で高くジャンプ',G:'ビットの弧に沿って穴を越えよう',B:'橋は崩れる前に渡り切ろう',H:'段差を登り、着地先を確認'})[RS.beats[beat]]:'';
   const host=!inRoom&&curNode.th==='boss'&&enemies.find(e=>e.kind==='boss');
-  const towerTip=host&&RS.boss?'トモリが門を開けた！ 右の旗へ':
+  const towerTip=host&&RS.boss?keeper().friend+'が門を開けた！ 右の旗へ':
     host&&P1.x>host.minX-32?'光る留め具を上から踏もう　あと'+host.hp+'回':'';
   setRunLabel('runTip',hint?hint[1]:towerTip||finishHint||tip);
   const label=kind ? kind+(boosted()?'＋':'')+' ×'+RS.ammo : '技';
@@ -3672,7 +3732,7 @@ function clearStage() {
   if (bossRetreat()) {
     runResult.retryNode=nd;
     runResult.reward='拾った食材とビットは持ち帰ったよ。';
-    runResult.next='ガラドンの光る留め具を上から3回踏んでから、旗へ進もう。';
+    runResult.next=keeper().name+'の光る留め具を上から3回踏んでから、旗へ進もう。';
     save(); cloudSave();
     return;
   }
@@ -3687,7 +3747,7 @@ function clearStage() {
   markGrowth('adventure');
   rememberGrowth('worlds',nd.id);
   const unlockedHelp=boss && RS.boss && S.loop===0;
-  if(boss&&RS.boss)runResult.tower=towerEnding();
+  if(boss&&RS.boss){runResult.keeper=keeperIndex();runResult.tower=towerEnding()}
   S.retry=null; addExp(10); S.coins += 10; S.joy = Math.min(100, S.joy + 10);
   const gains=STAT_PROGRESS.map((stat,i)=>increaseStat(stat.key,th.b[i]));
   S.clears++; S.coins = Math.round(S.coins);
@@ -3704,11 +3764,11 @@ function presentRunResult() {
   if (!runResult || !$('runResult').hidden) return;
   const result=runResult;
   $('msg').className='';
-  $('resultMeta').textContent=result.retryNode?'帰還　／　ガラドン未撃破':result.revisit?'探索完了':result.stage+'　クリア';
+  $('resultMeta').textContent=result.retryNode?'帰還　／　'+keeper().name+'未撃破':result.revisit?'探索完了':result.stage+'　クリア';
   $('resultName').textContent=result.name;
   $('towerStory').hidden=!result.tower;
   if(result.tower){
-    $('towerFace').src=TOMORI[1].toDataURL();
+    $('towerFace').src=FRIENDS[result.keeper][1].toDataURL();
     $('towerText').textContent=result.tower;
   }
   $('resultFacts').replaceChildren(...[['食材',result.food+' / 3'],['時間',result.seconds+' 秒'],['被ダメージ',result.hits+' 回']].map(([label,value])=>{
@@ -3719,7 +3779,7 @@ function presentRunResult() {
   $('resultHome').textContent=result.toTable?'食卓へ':'育成に戻る';
   const invitation=result.toTable?'リンゴを食べる？ それとも森か洞窟へ行く？':'次は森と洞窟、どっちへ行く？';
   $('resultNext').textContent=result.firstLight?'ミオ「風見灯がともった！ '+invitation+'」':result.next;
-  $('resultGo').textContent=result.retryNode?'ガラドンに再挑戦':'次のステージ';
+  $('resultGo').textContent=result.retryNode?keeper().name+'に再挑戦':'次のステージ';
   $('resultGo').hidden=result.revisit;
   $('app').inert=true;
   $('runResult').hidden=false;
@@ -3782,7 +3842,7 @@ function drawEnemy(e, camX) {
   const kind=k==='shell'&&e.st!=='walk'?'closed':k;
   const phase=t+Math.abs(e.bx??0)*.013;
   const shy=(k==='mole'||k==='idol')&&Math.abs(P1.x-e.x)<46;
-  const spr=k==='boss'?HOST_FRAMES[e.hp][Number(phase%3.1<.13)]:shy&&k==='mole'?enemyFrames.mole[2]:enemyPose(kind,phase), sc=k==='boss'?2:1;
+  const spr=k==='boss'?SHELLS[keeperIndex()][e.hp][Number(phase%3.1<.13)]:shy&&k==='mole'?enemyFrames.mole[2]:enemyPose(kind,phase), sc=k==='boss'?2:1;
   const jump=k==='nut'&&e.ph%2<1.45?Math.abs(Math.sin(phase*10))*2:0;
   const lean=k==='charger'&&e.wind>0?Math.sin(phase*48):0;
   ctx.save();
@@ -3816,7 +3876,7 @@ function drawTowerGuide(){
   const target=Math.min(castleX()+40,P1.x+32);
   const tx=x+(target-x)*ease-cam,ty=y+(P1.y-23-y)*ease-28*Math.sin(Math.PI*age)+Math.sin(t*5)*2;
   alpha(.23,()=>rect(tx-10,ty-8,20,18,'#ffe786'));
-  drawImg(tomoriPose(),tx-8,ty-8,1);
+  drawImg(friendPose(keeperIndex()),tx-8,ty-8,1);
   for(let i=0;i<3;i++)rect(tx-9-i*4,ty+Math.sin(t*7+i)*2,2,2,'#ffe799');
 }
 function drawRun(dt) {
