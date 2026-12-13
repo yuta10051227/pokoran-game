@@ -1516,6 +1516,17 @@ function drawLint() {
   }
 }
 
+function joinLintAtBoss(p) {
+  if (RS.helper || RS.revisit || inRoom || curNode.th !== 'boss') return;
+  const boss = enemies.find(e => e.kind === 'boss' && e.alive);
+  if (!boss || p.x + p.w/2 < boss.minX - T) return;
+  RS.helper = {ready: true};
+  ring(p.x+p.w/2,p.y+6,6,19,.45,'#6fffd4',.95);
+  beep(630,.2,'triangle',.06,1030);
+  showMsg('リントが来てくれた！ ボス戦で一度守ってくれる',1800);
+  skillUI();
+}
+
 function startRun(node,revisit=false) {
   if (S.energy <= 0 || S.sleeping) return;
   genLevel(node);
@@ -2004,6 +2015,7 @@ function updateRun(dt) {
   if (!inRoom && curNode.th==="ruins") updateBridges(p,dt);
   if (!inRoom && updateRoute(p)) return;
   if (!inRoom) forage(p,prevY);
+  joinLintAtBoss(p);
   const rad = has('magnet') ? 26 : 9;
   for (const k of coinsL) {
     if (k.got) continue; const dx = k.x - (p.x + p.w / 2), dy = k.y - (p.y + p.h / 2);
