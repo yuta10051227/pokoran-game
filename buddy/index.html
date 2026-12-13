@@ -36,6 +36,7 @@ body{background:radial-gradient(circle at 50% 0,#2e2a3a,#14121a 70%)}
 #msg.big{top:50%;bottom:auto;transform:translateY(-50%);font-size:18px;padding:14px}
 #hud{position:absolute;top:6px;left:8px;right:8px;display:none;justify-content:space-between;align-items:flex-start;font-size:11px;font-weight:800;font-family:ui-monospace,Menlo,monospace;text-shadow:1px 1px 0 #000;z-index:2}
 #hud button{background:var(--ink);color:var(--cream);border:2px solid var(--cream);border-radius:0;font-size:11px;font-weight:800;padding:3px 8px}
+#growthOmen{margin:5px 0 3px;padding:4px 7px;background:#e6edbf;border:1px solid #50603d;border-left-width:3px;color:#294333;font-size:11px;font-weight:800;line-height:1.4}
 #info{background:var(--lcd);border:4px solid var(--ink);border-radius:3px;padding:8px 10px;color:var(--ink);box-shadow:inset 3px 3px 0 #b5cca6,inset -3px -3px 0 #7f9a70,3px 3px 0 var(--caseD)}
 #nameRow{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px;gap:8px}
 #nm{font-size:16px;font-weight:900;color:var(--ink);white-space:nowrap}
@@ -137,6 +138,8 @@ body.running #runNote{display:grid;gap:4px;align-self:center;width:min(94%,440px
 #runTrack::-webkit-progress-value{background:#f8ce63}
 #runTrack::-moz-progress-bar{background:#f8ce63}
 #runTip{color:#26392d}
+#statUnlock[hidden]{display:none}
+#statUnlock{position:fixed;z-index:12;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:min(90%,400px);background:#233f48;color:#fdf3c1;border:2px solid #e5c971;box-shadow:2px 3px 0 #131820;padding:5px 9px;pointer-events:none;font-size:12px;font-weight:800;text-align:center}
 #runResult[hidden]{display:none}
 #runResult{position:fixed;inset:0;z-index:10;background:#100e17d9;display:grid;place-items:center;padding:14px}
 #runResultCard{background:var(--cream);color:var(--ink);border:4px solid var(--ink);box-shadow:0 0 0 3px var(--gold),0 8px 0 #111019;width:min(100%,380px);max-height:calc(100dvh - 32px);overflow:auto;padding:12px;display:grid;gap:10px;box-sizing:border-box}
@@ -211,6 +214,27 @@ body:not(.running,.mapping,.dexing,.paneling) #wrap{flex:none}
 #care .guided,#run .guided{outline:3px solid #fff185;outline-offset:1px}
 body.mapping:has(#mio:not([hidden])) #wrap{flex:none}
 @media(max-width:350px){#mio:not([hidden]){font-size:12px;gap:4px}#mio img{width:26px}#brand{gap:4px}#brand span{font-size:23px}}
+#statrow{gap:4px;align-items:stretch}
+#statrow button{font:800 11px system-ui;color:var(--ink);background:#afc99a;border:1px solid var(--lcdD);flex:1;padding:3px 0;min-height:36px;white-space:nowrap}
+#statrow #plaza{background:var(--ink);color:var(--cream);flex:1.25}
+#statrow #plaza.ready{background:var(--gold);color:var(--ink)}
+.rank{display:flex;gap:2px;margin:3px 8px 0}
+.rank i{flex:1;height:4px;background:#819b72}
+.rank i.on{background:#264539}
+.growthPanel{font:700 13px/1.5 system-ui}
+.growthPanel .act{min-height:40px;margin:1px 0 9px}
+.growthPanel .switches{margin-bottom:4px}
+.growthPanel .switches .chosen{background:var(--gold)}
+.growthPanel .backup-info{margin:0 0 7px}
+.growthPanel .memory{display:flex;gap:10px;align-items:center}
+.memory img{width:48px;image-rendering:pixelated}
+.memory small,.growthPanel small{display:block;font-size:11px;line-height:1.5}
+.growthPanel .mrow{padding:6px 9px;margin-bottom:5px}
+.growthPanel .unlocked{background:#ffdf88}
+.growthPanel .mrow b{display:inline-block;min-width:44px}
+.growthPanel .mrow small{margin-top:2px}
+body.paneling:has(.growthPanel) #wrap{flex:none}
+@media(max-height:660px){body.paneling:has(.growthPanel) #cv{width:auto;height:22dvh;margin:auto}}
 </style>
 </head>
 <body>
@@ -229,7 +253,13 @@ body.mapping:has(#mio:not([hidden])) #wrap{flex:none}
     <div class="bar" id="b-e"><label>元気</label><div id="careLife"></div></div>
     <div class="bar" id="b-j"><label>仲良し</label><div class="tr"><div class="fl"></div></div></div>
     <div class="bar" id="b-x"><label>進化</label><div class="tr"><div class="fl"></div></div></div>
-    <div id="statrow"><span>力 <b id="v-s">1</b></span><span>速さ <b id="v-v">1</b></span><span>賢さ <b id="v-i">1</b></span></div>
+    <p id="growthOmen" aria-live="polite" hidden></p>
+    <div id="statrow">
+      <button data-stat="str">力 <b id="v-s">1</b></button>
+      <button data-stat="spd">速さ <b id="v-v">1</b></button>
+      <button data-stat="int">賢さ <b id="v-i">1</b></button>
+      <button id="plaza">広場 ▸</button>
+    </div>
   </div>
   <div id="care">
     <button class="act" id="aFeed"><img data-ic="rice" alt=""><span class="lb">ご飯</span></button>
@@ -264,6 +294,7 @@ body.mapping:has(#mio:not([hidden])) #wrap{flex:none}
   </div>
   <div id="reset"><span id="rs">最初からやり直す</span></div>
 </div>
+<div id="statUnlock" role="status" hidden></div>
 <div id="runResult" hidden>
   <section id="runResultCard" role="dialog" aria-modal="true" aria-labelledby="resultName">
     <div id="resultMeta"></div>
@@ -287,6 +318,48 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
    体の上＆左のふちにハイライト、下＆右のふちに「色相をずらした影」を自動で入れる。 */
 const OUT = '#1a1230';
 const MAIN_ST = 26, OMEGA_ALL = 22;
+const STAT_CAP = 30, STAT_STEPS = [5,10,20,30];
+const STAT_PROGRESS = [
+  {key:'str',label:'力',color:'#ff6c64',gain:'敵を踏んで倒す・赤いかけら',steps:[
+    {at:5,title:'ヒビ岩',detail:'赤いヒビ岩を下からジャンプで割れる。炎の当たりが少し広がる'},
+    {at:10,title:'硬い岩',detail:'力10の岩を割れる。炎を少し遠くへ飛ばせる'},
+    {at:20,title:'古い岩',detail:'力20の岩を割れる。炎がより広く届く'},
+    {at:30,title:'巨大岩',detail:'全ての力の岩を割れる。炎の当たりが最大になる'}
+  ]},
+  {key:'spd',label:'速さ',color:'#56e6ad',gain:'ビットを拾う・緑のかけら',steps:[
+    {at:5,title:'風の足場',detail:'風の足場に乗れる。空中で向きを切り替えやすくなる'},
+    {at:10,title:'風切り',detail:'速さ10の高い寄り道へ。電気の届く範囲が広がる'},
+    {at:20,title:'追い風',detail:'速さ20の風の足場へ。空中での切り替えがさらに速い'},
+    {at:30,title:'風を読む',detail:'全ての風の足場へ。電気の連鎖がいちばん遠くまで届く'}
+  ]},
+  {key:'int',label:'賢さ',color:'#b78dff',gain:'遊ぶ・紫のかけら',steps:[
+    {at:5,title:'しるし発見',detail:'近くの隠し箱がうっすら見える。紫の印で▼を押して調べられる'},
+    {at:10,title:'ひらめき',detail:'賢さ10の印を読める。技の待ち時間が短くなる'},
+    {at:20,title:'探し上手',detail:'賢さ20の印を読める。遠めの隠し箱に気づける'},
+    {at:30,title:'ひみつ博士',detail:'全ての印を読める。技の待ち時間が最短、氷の効果が最長になる'}
+  ]}
+];
+function statLevel(key, state=S) {
+  return STAT_STEPS.filter(n=>state[key]>=n).length;
+}
+let statToastTimer=0, unlockedStats=[];
+function increaseStat(key,amount) {
+  const old=S[key];
+  if (!Number.isFinite(old) || old>=STAT_CAP || amount<=0) return 0;
+  const before=statLevel(key);
+  S[key]=Math.min(STAT_CAP,Math.round((old+amount)*100)/100);
+  const after=statLevel(key);
+  if(after>before) {
+    const info=STAT_PROGRESS.find(v=>v.key===key);
+    for(let i=before;i<after;i++)unlockedStats.push(info.label+' '+info.steps[i].at+'　'+info.steps[i].title);
+    const toast=$('statUnlock');
+    toast.textContent='能力を解放！ '+unlockedStats.join('・');
+    toast.hidden=false;
+    clearTimeout(statToastTimer);
+    statToastTimer=setTimeout(()=>{toast.hidden=true;unlockedStats=[]},3400);
+  }
+  return S[key]-old;
+}
 function G16() { return Array.from({ length: 16 }, () => Array(16).fill('.')); }
 const setc = (g, x, y, c) => { x = Math.round(x); if (x >= 0 && x < 16 && y >= 0 && y < 16) g[y][x] = c; };
 const E = (g, cx, cy, rx, ry, c) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1) g[y][x] = c; };
@@ -444,7 +517,10 @@ const MAP = [
   { id: 7, nm: '古い遺跡', th: 'ruins', nx: [8], x: 150, y: 110 },
   { id: 8, nm: 'ホストタワー', th: 'boss', nx: [], x: 212, y: 80 },
 ];
-function bonusText(th) { const b = th.b, n = ['力', '速さ', '賢さ']; const r = []; b.forEach((v, i) => { if (v) r.push(n[i] + '+' + v); }); return r.join(' '); }
+function bonusText(th,gains) {
+  const values=gains||th.b.map((amount,i)=>Math.max(0,Math.min(amount,STAT_CAP-S[STAT_PROGRESS[i].key])));
+  return values.map((v,i)=>v>0?STAT_PROGRESS[i].label+'+'+Math.round(v*100)/100:'').filter(Boolean).join(' ');
+}
 
 /* ====================== 敵のドット絵 ====================== */
 const ENEMY_ROWS = {
@@ -500,9 +576,10 @@ const KEY = 'pokoran2';
 const SAVE_BACKUP = KEY+'.backup';
 const SAVE_PREVIOUS = KEY+'.previous';
 const SAVE_MANUAL = KEY+'.manual';
-const newGrowth = () => ({home:0,adventure:0,homeDay:'',adventureDay:''});
+const newGrowth = () => ({home:0,adventure:0,homeDay:'',adventureDay:'',meals:[],worlds:[],discoveries:[]});
+const GROWTH_MEMORIES = ['meals','worlds','discoveries'];
 const mkDef = () => ({ coins: 10, exp: 0, form: 0, str: 1, spd: 1, int: 1, hunger: 80, energy: 80, joy: 70, care: 70, clears: 0, loop: 0, at: -1, vis: [], dex: [0], sleeping: false, t: 0,
-  ver: 5, tutorial:'new', family:0, paint:{}, pantry:{}, found:[], recipes:[], trails:[], table:{}, supplies: {}, owned: [], outfit: [], retry: null, day0: '', lastDay: '', streak: 0, stamps: [], dexp: 0, mis: { d: '', p: {}, done: {}, all: false }, inv: {}, ach: [], kills: 0, noHit: 0, secret: 0, bossWin: 0, ultDay: 0, growth: newGrowth(), pendingEvo: null, saveGeneration: 0 });
+  ver: 5, tutorial:'new', family:0, paint:{}, pantry:{}, found:[], recipes:[], trails:[], table:{}, supplies: {}, owned: [], outfit: [], retry: null, day0: '', lastDay: '', streak: 0, stamps: [], dexp: 0, mis: { d: '', p: {}, done: {}, all: false }, inv: {}, ach: [], kills: 0, noHit: 0, secret: 0, bossWin: 0, ultDay: 0, growth: newGrowth(), pendingEvo: null, saveGeneration: 0, restoredAt:0, generationId:'', generationBossStart:0, ancestors:[] });
 const isRecord = value => !!value && typeof value==='object' && !Array.isArray(value);
 function saveDate(value) {
   if (typeof value!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
@@ -513,6 +590,21 @@ const isIndex = (value,limit) => Number.isInteger(value) && value>=0 && value<li
 function saveMap(value,test) {
   return isRecord(value) ? Object.fromEntries(Object.entries(value).filter(([key,item])=>
     !['__proto__','prototype','constructor'].includes(key) && test(key,item))) : {};
+}
+const validPixel=(pixel,color)=>/^\d{1,3}$/.test(pixel)&&Number(pixel)<256&&typeof color==='string'&&/^(?:\.|#[\da-f]{3}(?:[\da-f]{3})?)$/i.test(color);
+const nonnegativeNumber=(value,fallback)=>Number.isFinite(value)&&value>=0?value:fallback;
+function readAncestors(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter(record=>{
+    const f=isIndex(record?.form,FORMS.length)?FORMS[record.form]:null;
+    return (f?.lv>=4||f?.sp)&&isIndex(record.family,5);
+  }).map(record=>({
+    form:record.form,family:record.family,
+    paint:saveMap(record.paint,validPixel),
+    str:nonnegativeNumber(record.str,1),spd:nonnegativeNumber(record.spd,1),int:nonnegativeNumber(record.int,1),
+    exp:nonnegativeNumber(record.exp,0),date:saveDate(record.date),
+    outfit:Array.isArray(record.outfit)?[...new Set(record.outfit.filter(v=>typeof v==='string'&&v.length<=40))]:[]
+  }));
 }
 function decodeSave(raw) {
   let data;
@@ -532,6 +624,10 @@ function decodeSave(raw) {
   state.stamps=list('stamps',saveDate);
   state.family=isIndex(data.family,5)?data.family:0;
   state.at=isIndex(data.at,MAP.length)?data.at:-1;
+  state.bossWin=Math.trunc(state.bossWin);
+  state.generationBossStart=Math.min(state.bossWin,Math.trunc(state.generationBossStart));
+  state.generationId=typeof data.generationId==='string'&&/^[a-z0-9-]{1,48}$/.test(data.generationId)?data.generationId:'';
+  state.ancestors=readAncestors(data.ancestors);
   state.tutorial=data.tutorial==='skipped'?'skipped':
     data.tutorial==='done'||state.clears>0||state.loop>0||state.at>=0||state.vis.includes(0)?'done':'new';
   state.saveGeneration=Number.isSafeInteger(data.saveGeneration) && data.saveGeneration>=0 ? data.saveGeneration : 0;
@@ -540,7 +636,7 @@ function decodeSave(raw) {
   const nonnegative=(key,value)=>Number.isFinite(value) && value>=0;
   for (const key of ['supplies','pantry','inv']) state[key]=saveMap(data[key],nonnegative);
   state.paint=Object.fromEntries(Object.entries(saveMap(data.paint,(key,value)=>/^[0-4]-\d{1,2}$/.test(key)&&isRecord(value))).map(([key,pixels])=>
-    [key,saveMap(pixels,(pixel,color)=>/^\d{1,3}$/.test(pixel)&&Number(pixel)<256&&typeof color==='string'&&/^(?:\.|#[\da-f]{3}(?:[\da-f]{3})?)$/i.test(color))]));
+    [key,saveMap(pixels,validPixel)]));
   if (saveDate(data.table?.day) && isIndex(data.table.wish,MAP.length)) {
     state.table={day:data.table.day,wish:data.table.wish,count:Math.max(0,Math.min(3,Math.trunc(Number(data.table.count)||0))),done:data.table.done===true};
   }
@@ -551,6 +647,10 @@ function decodeSave(raw) {
     const days=data.growth?.[kind];
     if (Number.isSafeInteger(days) && days>=0) state.growth[kind]=days;
     state.growth[kind+'Day']=saveDate(data.growth?.[kind+'Day']);
+  }
+  for (const kind of GROWTH_MEMORIES) {
+    const ids=data.growth?.[kind];
+    if (Array.isArray(ids)) state.growth[kind]=[...new Set(ids.filter(id=>isIndex(id,MAP.length)))];
   }
   const retry=data.retry, pending=data.pendingEvo;
   if (isIndex(retry?.node,MAP.length) && Number.isFinite(retry.x) && retry.x>=0 && Number.isInteger(retry.clears) && retry.clears>=0) {
@@ -595,8 +695,16 @@ function mergeSave(a, b) {
   const r = Object.assign(mkDef(), a), u = (x, y) => [...new Set([...(x || []), ...(y || [])])];
   // 進化の保留と育て方は、現在の形態を選んだ側の記録にそろえる。
   r.growth = {...newGrowth(),...a.growth};
+  for (const kind of GROWTH_MEMORIES) {
+    const ids=a.growth?.[kind];
+    r.growth[kind]=Array.isArray(ids)?[...new Set(ids.filter(id=>isIndex(id,MAP.length)))]:[];
+  }
   r.pendingEvo = a.pendingEvo?.from === r.form ? {...a.pendingEvo} : null;
   r.saveGeneration = Math.max(a.saveGeneration||0,b.saveGeneration||0);
+  r.ancestors=readAncestors(a.ancestors);
+  // 世代の違う記録は、現役の育成・所持データを引き継いだ側でそろえる。
+  const sameGeneration=(a.generationId||'')===(b.generationId||'') && r.ancestors.length===(b.ancestors?.length||0);
+  if (!sameGeneration) return r;
   const guides=[a.tutorial,b.tutorial];
   r.tutorial=guides.includes('done')?'done':guides.includes('skipped')?'skipped':'new';
   r.owned = u(a.owned,b.owned);
@@ -629,15 +737,16 @@ fixDex();
 function commitLocalSave(state, intent='play') {
   try {
     const previous=readLocalSaves();
-    if (intent==='play' && previous.corrupt) { saveStatus='unavailable'; return false; }
-    if (intent==='play' && (saveStatus==='conflict' || previous.raw!==lastLocalSave)) {
+    const guarded=intent==='play'||intent==='lineage';
+    if (guarded && previous.corrupt) { saveStatus='unavailable'; return false; }
+    if (guarded && (saveStatus==='conflict' || previous.raw!==lastLocalSave)) {
       saveStatus='conflict';
       return false;
     }
-    if (intent==='play') keepMeals(state.table,previous.state?.table);
+    if (guarded) keepMeals(state.table,previous.state?.table);
     const stamp={ver:5,t:Date.now(),saveGeneration:(previous.state?.saveGeneration||0)+1};
     const raw=JSON.stringify({...state,...stamp});
-    const archive=intent==='restore' && previous.raw;
+    const archive=intent==='lineage'?JSON.stringify({...S,snapshotReason:'generation'}):intent==='restore' && previous.raw;
     const priorArchive=archive ? localStorage.getItem(SAVE_MANUAL) : null;
     if (archive) localStorage.setItem(SAVE_MANUAL,archive);
     try { localStorage.setItem(KEY,raw); } catch (error) {
@@ -667,11 +776,21 @@ function commitLocalSave(state, intent='play') {
 function save() { return commitLocalSave(S); }
 function restoreLocalSave(record) {
   const state=decodeSave(record);
-  if (!state || !commitLocalSave(state,'restore')) return false;
-  S=state;
+  if (!state) return false;
+  state.restoredAt=Date.now();
+  if (!commitLocalSave(state,'restore')) return false;
+  S=state; cloudSave();
   return true;
 }
 const score = s => (s.clears || 0) * 1000 + (s.loop || 0) * 100000 + (s.exp || 0);
+function preferGeneration(candidate,current) {
+  if ((candidate.restoredAt||0)>(current.t||0)) return true;
+  if ((current.restoredAt||0)>(candidate.t||0)) return false;
+  const count=(candidate.ancestors?.length||0)-(current.ancestors?.length||0);
+  if (count) return count>0;
+  if (candidate.generationId!==current.generationId) return (candidate.t||0)>(current.t||0);
+  return score(candidate)>score(current);
+}
 function decay(sec) {
   if (S.sleeping) { S.energy += sec * 1.5; S.hunger -= sec * 0.006; }
   else { S.hunger -= sec * 0.006; S.energy -= sec * 0.03; S.joy -= sec * 0.04; }
@@ -696,7 +815,7 @@ let DB = null, UID = null, cloudOK = false, lastCloud = '';
     const snap = await DB.doc('data/users/' + UID + '/save').get();
     if (snap.exists) {
       const cs = decodeSave(snap.data().json);
-      if (cs && mode === 'care') { const cw = score(cs) > score(S); S = cw ? mergeSave(cs, S) : mergeSave(S, cs); clearArtCache(); fixDex(); rollDay(); ui(); if (cw) showMsg('クラウドの 記録を 読み込んだよ', 2500); }
+      if (cs && mode === 'care') { const cw = preferGeneration(cs,S); S = cw ? mergeSave(cs, S) : mergeSave(S, cs); clearArtCache(); fixDex(); rollDay(); ui(); if (cw) showMsg('クラウドの 記録を 読み込んだよ', 2500); }
     }
     cloudOK = true;
   } catch (e) {}
@@ -782,6 +901,31 @@ function awardItems(nd) {
   return got;
 }
 function bossDown() { S.bossWin++; RS.boss = true; }
+function canPassOnGeneration() {
+  return (mode==='care'||mode==='panel') && !S.pendingEvo && hasNewEgg();
+}
+function hasNewEgg(){
+  return (F().lv>=4||F().sp===1) && S.bossWin>S.generationBossStart;
+}
+function passOnGeneration() {
+  if (!canPassOnGeneration()) return false;
+  const fresh=mkDef();
+  const ancestor={
+    form:S.form,family:S.family,paint:{...S.paint[S.family+'-'+S.form]},
+    str:S.str,spd:S.spd,int:S.int,exp:S.exp,date:todayStr(),outfit:[...S.outfit]
+  };
+  const next={
+    ...S,ancestors:[...S.ancestors,ancestor],
+    generationId:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12),
+    generationBossStart:S.bossWin,
+    form:fresh.form,exp:fresh.exp,str:fresh.str,spd:fresh.spd,int:fresh.int,
+    hunger:fresh.hunger,energy:fresh.energy,joy:fresh.joy,care:fresh.care,
+    sleeping:false,growth:newGrowth(),pendingEvo:null,retry:null
+  };
+  if (!commitLocalSave(next,'lineage')) return false;
+  S=next; fixDex(); clearArtCache(); cloudSave();
+  return true;
+}
 function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
 function openPanel(title, build) {
   mode = 'panel'; kitchenPage=null; document.body.classList.remove('dexing'); $('ppT').textContent = title; const b = $('ppB'); b.textContent = ''; build(b); document.body.classList.add('paneling'); $('msg').className = '';
@@ -818,7 +962,7 @@ function openSavePanel() {
         status.textContent='ポコランのセーブを読み込めなかったよ。書き出したJSONファイルを選んでね。';
         return;
       }
-      status.textContent='読み込む記録　クリア '+record.clears+' 面・発見 '+record.dex.length+' 種。今の記録と入れ替えるよ。';
+      status.textContent='読み込む記録　第'+(record.ancestors.length+1)+'代・クリア '+record.clears+' 面・発見 '+record.dex.length+' 種。今の記録と入れ替えるよ。';
       const apply=el('button','act','この記録で再開する');
       apply.onclick=()=>{
         if (restoreLocalSave(record)) location.reload();
@@ -840,9 +984,11 @@ function openSavePanel() {
     };
     actions.append(download,restore,input);
     try {
-      const previous=decodeSave(localStorage.getItem(SAVE_MANUAL));
+      const snapshot=localStorage.getItem(SAVE_MANUAL);
+      const previous=decodeSave(snapshot);
       if(previous){
-        const undo=el('button','act','読み込み前の記録に戻す');
+        const label=JSON.parse(snapshot).snapshotReason==='generation'?'世代交代前の記録に戻す':'読み込み前の記録に戻す';
+        const undo=el('button','act',label);
         undo.onclick=()=>offerRestore(previous);
         actions.append(undo);
       }
@@ -881,10 +1027,10 @@ const stageNames=['タマゴ','幼年期','子供期','大人期','完全体'];
 function familyName(i,fam=S.family) {
   return !i||fam===4?FORMS[i].n:families[fam][FORMS[i].lv];
 }
-function familyArt(i,fam) {
+function familyArt(i,fam,outfit=S.outfit) {
   const f=FORMS[i], lv=f.lv, adult=lv>=3, max=lv===4, baby=lv===1;
   const pal={...f.pal,w:'#fff4cf',m:'#ff998a',z:'#203047',v:'#78eeff',k:'#ffc245'};
-  if(equipped('mint')&&i) pal.b='#59dfb9';
+  if(outfit.includes('mint')&&i) pal.b='#59dfb9';
   if(!i||fam===4) return bake({...f,pal});
   const styles=[
     // 野生。横に広がる耳と、先の白いしっぽ。
@@ -959,8 +1105,8 @@ function familyArt(i,fam) {
   }});
 }
 const versions=new Map();
-function patched(i,fam,patch) {
-  const c=familyArt(i,fam), g=c.getContext('2d');
+function patched(i,fam,patch,outfit) {
+  const c=familyArt(i,fam,outfit), g=c.getContext('2d');
   for(const [k,col] of Object.entries(patch||{})) {
     const x=k%16,y=Math.floor(k/16);
     if(col==='.') g.clearRect(x,y,1,1);
@@ -978,6 +1124,124 @@ function spriteInfo(i,fam=S.family) {
 }
 function petSprite(i=S.form){ return spriteInfo(i).img; }
 function clearArtCache() { versions.clear(); for(const k in tintCache) delete tintCache[k]; }
+/* 相棒の得意技と、先代が暮らす広場 */
+const pastArt=new WeakMap();
+function ancestorSprite(a){
+  if(!pastArt.has(a))pastArt.set(a,patched(a.form,a.family,a.paint,a.outfit));
+  return pastArt.get(a);
+}
+function growthPanel(title,build){
+  openPanel(title,box=>{
+    const body=el('div','growthPanel');
+    box.append(body);build(body);
+  });
+  $('ppB').scrollTop=0;
+}
+const statButtons=[...document.querySelectorAll('[data-stat]')];
+for(const button of statButtons){
+  const rank=el('span','rank');
+  rank.append(...Array.from({length:4},()=>el('i')));
+  button.append(rank);
+  button.onclick=()=>showTalents(button.dataset.stat);
+}
+function refreshRanks(){
+  for(const btn of statButtons){
+    const level=statLevel(btn.dataset.stat);
+    if(btn.dataset.level===String(level))continue;
+    btn.dataset.level=level;
+    btn.querySelectorAll('i').forEach((bar,i)=>bar.classList.toggle('on',i<level));
+  }
+  const ready=canPassOnGeneration();
+  $('plaza').classList.toggle('ready',ready);
+  setRunLabel('plaza',ready?'新タマゴ！':(S.ancestors.length+1)+'代 広場 ▸');
+}
+function showTalents(key){
+  growthPanel('得意技　／　第'+(S.ancestors.length+1)+'代',box=>{
+    const tabs=el('div','switches');
+    for(const entry of STAT_PROGRESS){
+      const tab=el('button','act'+(entry.key===key?' chosen':''),entry.label+' '+Math.floor(S[entry.key]));
+      tab.onclick=()=>showTalents(entry.key);tabs.append(tab);
+    }
+    const stat=STAT_PROGRESS.find(d=>d.key===key);
+    const value=S[key], next=stat.steps.find(step=>value<step.at);
+    const info=el('div','backup-info',stat.gain+'　／　現在 '+Math.round(value*100)/100);
+    info.append(el('small',null,next?'次は '+next.at+' で「'+next.title+'」を習得':'全段階を習得済み　成長上限 '+STAT_CAP));
+    const routes=MAP.filter(n=>trailRequirement(n.id).key===key&&(n.id||S.loop||S.clears));
+    info.append(el('small',null,'寄り道　'+routes.map(n=>TH[n.th].nm+' '+STAT_STEPS[trailRequirement(n.id).level-1]).join('・')));
+    box.append(tabs,info);
+    for(const step of stat.steps){
+      const known=value>=step.at;
+      const row=el('div','mrow'+(known?' unlocked':''));
+      row.append(el('b',null,(known?'✓ ':'◇ ')+step.at),step.title,el('small',null,step.detail));
+      box.append(row);
+    }
+  });
+}
+$('plaza').onclick=()=>openPlaza();
+function openPlaza(){
+  const generation=S.ancestors.length+1;
+  growthPanel('相棒の広場　／　第'+generation+'代',box=>{
+    box.id='plazaView';
+    const final=F().lv===4||F().sp, win=S.bossWin>S.generationBossStart;
+    const info=el('div','backup-info');
+    info.append(el('div',null,(final?'✓':'◇')+' 完全体か特別進化　'+(win?'✓':'◇')+' 今の代でボス撃破'));
+    const ready=canPassOnGeneration();
+    info.append(el('small',null,ready?'新しいタマゴを見つけた！ 今の相棒と冒険を続けてもいいよ。':'両方達成すると、次のタマゴを迎えられるよ。'));
+    box.append(info);
+    if(ready){
+      const offer=el('button','act wide','次のタマゴを見る');
+      offer.id='nextEgg';offer.onclick=confirmEgg;box.append(offer);
+    }
+    if(generation===1){
+      box.append(el('div','mrow','ここは歴代の相棒が暮らす場所。先代は次の子の中間旗で、ビット集めを手伝ってくれるよ。'));
+      return;
+    }
+    S.ancestors.slice().reverse().forEach((a,i)=>{
+      const row=el('div','mrow memory'), img=el('img'), desc=el('div');
+      img.src=ancestorSprite(a).toDataURL();img.alt='';
+      const family=familyName(a.form,a.family);
+      desc.append(el('strong',null,'第'+(generation-1-i)+'代　'+family+(a.family===4?'':'・'+FORMS[a.form].n)),
+        el('small',null,'力 '+Math.floor(a.str)+'　速さ '+Math.floor(a.spd)+'　賢さ '+Math.floor(a.int)),
+        el('small',null,a.date+(i===0?'　中間旗で8秒間ビットを引き寄せる':'')));
+      row.append(img,desc);box.append(row);
+    });
+  });
+}
+function confirmEgg(){
+  growthPanel('第'+(S.ancestors.length+2)+'代を迎える？',box=>{
+    box.id='eggView';
+    const note=el('div','backup-info',familyName(S.form)+'は広場に残り、次の子の冒険を手伝うよ。操作する相棒は新しいタマゴに交代するよ。');
+    box.append(note,el('div','mrow','経験値と能力は最初から。マップの続き、図鑑、持ち物、ビット、今日の食事・成長の枠は引き継ぐよ。直前の記録は「セーブ」から戻せるよ。'));
+    const actions=el('div','switches'),back=el('button','act','今の子と続ける'),accept=el('button','act chosen','交代する');
+    back.onclick=()=>openPlaza();
+    accept.id='hatchNext';
+    accept.onclick=()=>{
+      if(!passOnGeneration()){
+        note.textContent='交代できなかったよ。今の相棒はそのまま。セーブの状態と交代条件を確認してね。';
+        return;
+      }
+      eating=null;homecoming=0;$('ppBack').click();
+      beep(554,.4,'triangle',.06,1108);
+      showMsg('第'+(S.ancestors.length+1)+'代のタマゴ！「温める」を3回押そう',3400);
+    };
+    actions.append(back,accept);box.append(actions);
+  });
+}
+function drawPlaza(){
+  const egg=$('eggView');
+  const prior=S.ancestors.slice(-4);
+  const images=egg?[petSprite(),petSprite(0)]:[...prior.map(ancestorSprite),petSprite()];
+  const width=Math.min(68,224/images.length);
+  images.forEach((sprite,i)=>{
+    const scale=images.length>3?2:3;
+    const x=128+(i-(images.length-1)/2)*width+Math.sin(t*1.4+i)*4;
+    const y=100-scale*16-5*Math.abs(Math.sin(t*2+i));
+    alpha(.35,()=>rect(x-13,98,26,4,'#040924'));
+    drawImg(sprite,x-scale*8,y,scale,i>=images.length/2);
+    ctx.save();ctx.font='bold 9px monospace';ctx.fillStyle='#ffeb8c';ctx.textAlign='center';
+    ctx.fillText(egg?(i?'次の子':'今の子'):'第'+(S.ancestors.length-prior.length+1+i)+'代',x,y-6);ctx.restore();
+  });
+}
 function studio() {
   openPanel('相棒の姿　/　'+families[S.family][0],box=>{
     box.append(el('div','note','今の姿を見比べて選べるよ。能力と成長は引き継ぐよ。'));
@@ -1479,6 +1743,7 @@ function drawPlayer() {
 /* パイプに入る（▼） */
 function pressDown() {
   if (mode !== 'run') return; const p = P1; if (!p.onGround) return;
+  if (readStatSign(p)) return;
   const col = Math.floor((p.x + p.w / 2) / T), row = Math.floor((p.y + p.h + 1) / T);
   if (!G[row] || G[row][col] !== 6) return;
   const pp = pipes.find(q => (col === q.c || col === q.c + 1) && row === q.r); if (!pp) return;
@@ -1564,6 +1829,7 @@ function serve(id) {
   if(id>=18&&!S.recipes.includes(id%9)) S.recipes.push(id%9);
   day.count++; if(m.wanted) day.done=true;
   markGrowth('home');
+  if (id>=0) rememberGrowth('meals',id%MAP.length);
   for(const key of ['hunger','energy','joy']) S[key]=Math.min(100,S[key]+m[key]);
   eating={id,until:t+1.8};
   $('ppBack').click(); save(); beep(530,.2,'triangle',.07,980);
@@ -1678,6 +1944,7 @@ function openBox(q) {
     const fresh=!S.found.includes(q.id);
     if(fresh) S.found.push(q.id);
     S.pantry[q.id]=stock(q.id)+1;
+    if (q.id>=9) rememberGrowth('discoveries',q.id-MAP.length);
     showMsg((fresh?'初発見！ ':'')+foodName(q.id)+' ×'+stock(q.id),1000);
     save();
   }
@@ -1742,6 +2009,7 @@ function updateRoomPuzzle(p) {
   if(picked)showRoomPuzzle();
   if(!puzzle.marks.every(mark=>mark.got)||Math.abs(puzzle.chestX-x)>13||Math.abs(120-y)>14)return;
   puzzle.claimed=true;
+  const memory=rememberGrowth('discoveries',curNode.id);
   const trophy='roomMark'+curNode.id;
   const first=!S.owned.includes(trophy);
   if(first){
@@ -1752,7 +2020,10 @@ function updateRoomPuzzle(p) {
       showMsg('星砂の足あとを発見！ 走ると金色に光るよ',2400);
     }else showMsg('秘密の部屋を発見！ ◆+8',1650);
     save();cloudSave();
-  }else showMsg('光の印を全部集めた！',1300);
+  }else{
+    showMsg('光の印を全部集めた！',1300);
+    if (memory) { save(); cloudSave(); }
+  }
   burst(puzzle.chestX,115,'#ffe378',12);
   showRoomPuzzle();
 }
@@ -1797,12 +2068,18 @@ function drawHarvest() {
 }
 $('aPlay').onclick = () => {
   if (S.sleeping) return showMsg('寝てるよ…');
-  if (S.form === 0) { addExp(2); beep(300, .1, 'triangle', .08, 360); showMsg('タマゴが 熱を 帯びてきた…'); }
+  if (S.form === 0) {
+    // 日の成長枠を使ったあとでも、新しいタマゴを温められる。
+    if (S.ancestors.length) S.exp=Math.min(EXPT[0],S.exp+2);
+    else addExp(2);
+    save();
+    beep(300, .1, 'triangle', .08, 360); showMsg('タマゴが 熱を 帯びてきた…');
+  }
   else {
     if (S.energy < 8) return showMsg('疲れてて 遊べないよ');
-    S.joy = clamp(S.joy + 15, 0, 100); S.energy = clamp(S.energy - 5, 0, 100); addExp(1); S.int += 1.5;
+    S.joy = clamp(S.joy + 15, 0, 100); S.energy = clamp(S.energy - 5, 0, 100); addExp(1); const gain=increaseStat('int',1.5);
     markGrowth('home'); save();
-    beep(600, .1, 'square', .05, 900); showMsg('トレーニング完了。賢さ +1.5');
+    beep(600, .1, 'square', .05, 900); showMsg('トレーニング完了。賢さ'+(gain?' +'+Math.round(gain*100)/100:'は上限だよ'));
   }
   ui();
 };
@@ -1822,7 +2099,7 @@ const DEX_HINTS = [
   'タマゴは温めると何かが起こりそう。',
   'まずはタマゴを温めてみよう。',
   '遊び方や冒険の積み重ねで、成長の方向が変わるよ。',
-  '食事、遊び、冒険。どんな時間を一緒に過ごしたかが、成長のヒント。',
+  'いろんな土地の食材や旅の思い出が、大人の姿に影響するよ。金の箱や秘密の部屋の発見も覚えている。',
   '冒険を重ねて、いろいろな力を伸ばしてみよう。'
 ];
 let dexSel = -1;
@@ -1833,6 +2110,7 @@ function showDetail(i) {
   if (known) { if(i&&S.family!==4) add(families[S.family][0]+'・'+familyName(i)); add(f.d);
     if(i) add('技　'+(f.n==='オメガ'?'炎 → 氷 → 電気':({炎:'炎・直進',氷:'氷・4秒凍結',電:'電気・2体に連鎖'})[f.element]||'オーブで30秒借りる')); if (QUOTE[i]) add('「' + QUOTE[i] + '」'); if (f.ab.length) add('能力：' + f.ab.map(a => AB_TXT[a]).join('・')); }
   if (!known) add(f.sp ? '冒険で見つけた道具に、進化のヒントがあるよ。' : DEX_HINTS[f.lv]);
+  if ((i===S.form && f.lv===2) || (!known && f.lv===3 && F().lv===2)) add(growthClue());
   buildDex();
 }
 function buildDex() {
@@ -1894,7 +2172,13 @@ function makeStageCard(node, favorite, bonus) {
   const food=(favorite?'★ 大好物　':'食材　')+foodName(id)+(goldKnown?' / '+foodName(id+9):' / 金の食材？');
   const hint=id===0&&firstTrip()?'リンゴは取れなくても進めるよ。':goldKnown?'金の箱を探すなら '+rareHint(id):'秘密のヒント　金の箱は'+rareHint(id);
   const meta=el('small','nodeMeta');
-  meta.append(el('span',null,routeLength(node)+'マス'),el('span',null,'クリア報酬 '+bonusText(theme)));
+  meta.append(el('span',null,routeLength(node)+'マス'),el('span',null,'クリア報酬 ◆10 '+bonusText(theme)));
+  if(id||S.loop||S.clears){
+    const {key,level}=trailRequirement(id);
+    const talent=STAT_PROGRESS.find(entry=>entry.key===key);
+    const available=statLevel(key)>=level;
+    meta.append(el('span',available?'nodeBonus':'',(available?'✓ ':'')+'寄り道 '+talent.label+STAT_STEPS[level-1]));
+  }
   if(bonus)meta.append(el('span','nodeBonus','ドロップ2倍'));
   const body=el('span','nodeBody');
   body.append(head,el('span','nodeGuide',guide),el('span','nodeFood',food),el('span','nodeHint',hint),meta);
@@ -2027,7 +2311,7 @@ function homeGuide(){
     else {target='aGo';line=familyName(S.form)+'と原っぱの風見灯をともそう！\n「いくぞ！」で地図を開いてね。'}
     setRunLabel('mioLine',line);
   }
-  if(target==='aGo'&&$('aGo').getBoundingClientRect().bottom>innerHeight&&justHatched){
+  if(justHatched&&target==='aGo'&&$('aGo').getBoundingClientRect().bottom>innerHeight){
     $('aGo').scrollIntoView({block:'nearest'});
   }
   justHatched=false;
@@ -2064,7 +2348,7 @@ function startRun(node,revisit=false,lintReplay=false) {
   RS.lintDetour = lintReplayAllowed || Boolean(RS.helper && S.loop===1 && node.id===0);
   if (lintReplayAllowed) RS.helper={ready:false};
   if(!S.trails.includes(node.id)) S.trails.push(node.id);
-  initRoute(); initSkills(); initHarvest(node.id); showForage();
+  initRoute(); initSkills(); initHarvest(node.id); initStatTrail(node); showForage();
   const retry=S.retry;
   if(!revisit && retry && retry.node===node.id && retry.clears===S.clears && S.supplies.retry>0) {
     const flag=RS.flags.filter(x=>x<=retry.x).pop();
@@ -2098,6 +2382,7 @@ function ui() {
   if(b.textContent!==label)b.textContent=label;
   b.hidden=mode!=='care';
   const f = F();
+  updateGrowthOmen();
   S.coins = Math.round(S.coins * 10) / 10; $('coins').textContent = Math.floor(S.coins); $('lvl').textContent = S.clears;
   { const dn = dayNum(); $('gname').textContent = 'Day ' + dn + (dn <= 7 ? '/7' : '') + '  🔥' + S.streak; }
   $('nm').textContent = familyName(S.form);
@@ -2115,6 +2400,7 @@ function ui() {
     }
   } w('b-j', S.joy);
   if (f.lv >= 4) w('b-x', 100); else { const lo = f.lv ? EXPT[f.lv - 1] : 0; w('b-x', (S.exp - lo) / (EXPT[f.lv] - lo) * 100); }
+  if(mode==='care')refreshRanks();
   $('v-s').textContent = Math.floor(S.str); $('v-v').textContent = Math.floor(S.spd); $('v-i').textContent = Math.floor(S.int);
   setLb('aFeed','ご飯 残り'+(MEALS-dailyDish().count)+'食');
   setLb('aPlay', S.form === 0 ? '温める' : '遊ぶ');
@@ -2135,10 +2421,44 @@ function markGrowth(kind) {
   growth[key]=today;
   growth[kind]=(growth[kind]||0)+1;
 }
+function rememberGrowth(kind,id) {
+  if (F().lv!==2 || !isIndex(id,MAP.length)) return false;
+  const growth=S.growth ?? (S.growth=newGrowth());
+  const memories=growth[kind] ?? (growth[kind]=[]);
+  if (memories.includes(id)) return false;
+  memories.push(id);
+  return true;
+}
+function growthMood() {
+  const growth=S.growth||{};
+  const home=(growth.home||0)+(growth.meals?.length||0);
+  const adventure=(growth.adventure||0)+(growth.worlds?.length||0)+(growth.discoveries?.length||0);
+  return home===adventure?'':home>adventure?'home':'adventure';
+}
+function growthClue() {
+  const mood=growthMood();
+  if (mood==='home'){
+    const place=S.growth.meals?.at(-1);
+    return place!=null?'食卓で'+TH[MAP[place].th].nm+'の食材の香りに反応して、体が温かくなった。':'食卓のそばで、遊んだときの動きをまねしている。';
+  }
+  if (mood==='adventure'){
+    const place=S.growth.discoveries?.at(-1)??S.growth.worlds?.at(-1);
+    return place!=null?'旅した'+MAP[place].nm+'の方を見て、体が淡く光っている。':'旅で見た景色を夢に見ているみたい。';
+  }
+  return '食卓と冒険の思い出が重なっている。どんな姿になるかな？';
+}
+function updateGrowthOmen() {
+  const omen=$('growthOmen'), visible=mode==='care' && F().lv===2 && S.exp>=75;
+  omen.hidden=!visible;
+  if (visible) {
+    const clue='進化の予兆　'+growthClue();
+    if (omen.textContent!==clue) omen.textContent=clue;
+  }
+}
 function adultGrowth() {
-  const {home=0,adventure=0}=S.growth||{};
-  if (home!==adventure) return home>adventure?'home':'adventure';
-  const seed=Number((S.day0||'').replaceAll('-',''))*31+S.form*7919;
+  const mood=growthMood();
+  if (mood) return mood;
+  const seed=Number((S.day0||'').replaceAll('-',''))*31+S.form*7919+(S.ancestors?.length||0)*104729;
   return rng(seed)()<.5?'home':'adventure';
 }
 function nextForm() {
@@ -2189,9 +2509,9 @@ function finishEvolve() {
   const pending=S.pendingEvo;
   if (!validPendingEvolution(pending)) { mode='care'; S.pendingEvo=null; return; }
   const adult=FORMS[evoFrom].lv===2&&!pending.item;
-  const home=S.growth?.home||0, adventure=S.growth?.adventure||0;
-  const memory=adult&&home!==adventure
-    ? (home>adventure?'食事や遊びの思い出が力になったみたい。':'冒険の思い出が力になったみたい。')
+  const mood=growthMood(), path=evoTo%2===1?'home':'adventure';
+  const memory=adult && mood===path
+    ? (path==='home'?'食事や遊びの思い出が力になったみたい。':'冒険の思い出が力になったみたい。')
     : '';
   if (pending.item) S.inv[pending.item]=0;
   if (FORMS[evoTo].lv===2) S.growth=newGrowth();
@@ -2222,9 +2542,12 @@ function moveY(p, dy) {
       if (solid(c, tp)) { p.y = (tp + 1) * T; p.vy = 0; break; }
     }
   }
-  if (dy>0 && p===P1 && mode==='run' && !inRoom && RS.lintDetourOpen) {
+  if (dy>0 && p===P1 && mode==='run' && !inRoom) {
+    const trail=RS.statTrail;
+    const statSteps=trail?.key==='spd' && statLevel('spd')>=trail.level ? trail.steps : [];
+    const steps=RS.lintDetourOpen ? [...LINT_STEPS,...statSteps] : statSteps;
     let landing=Infinity;
-    for (const step of LINT_STEPS) {
+    for (const step of steps) {
       if (p.x+p.w>step.x && p.x<step.x+step.width && previousFeet<=step.y && p.y+p.h>=step.y) {
         landing=Math.min(landing,step.y);
       }
@@ -2284,7 +2607,8 @@ function skillUI() {
   btn.style.setProperty('--element',E_COL[kind]||'#18161c');
   const active=RS.flags.filter(x=>x<=RS.spawn+P1.w/2).length;
   const orbs=RS.orbs.some(o=>!o.got);
-  const helper=RS.helper && !inRoom ? (RS.helper.ready?'リントの盾 1回':'リント同行中') : '';
+  const helper=inRoom?'':RS.visitLeft>0?'先代の応援 '+Math.ceil(RS.visitLeft)+'秒':
+    RS.helper?(RS.helper.ready?'リントの盾 1回':'リント同行中'):'';
   $('runTrack').hidden=inRoom;
   $('runTrack').value=clamp(Math.round(100*(P1.x+P1.w/2)/poleX()),0,100);
   const status=inRoom?'秘密の部屋':'中間旗 '+active+' / '+RS.flags.length;
@@ -2313,10 +2637,10 @@ function skillHit(e,kind) {
     if(RS.bossHits>=2 || e.flash>0) return;
     RS.bossHits++; e.hp--; e.flash=.4;
     if(e.hp<=0) {
-      e.alive=false; bossDown(); S.coins+=7.5; addExp(7.5); S.str+=2.25;
+      e.alive=false; bossDown(); S.coins+=7.5; addExp(7.5); increaseStat('str',2.25);
       showMsg('ホストを 倒した！',1600);
     }
-  } else if(kind==='氷') e.frozen=4;
+  } else if(kind==='氷') e.frozen=4+statLevel('int')*.25;
   else killEnemy(e,'skill');
   burst(e.x+e.w/2,e.y,E_COL[kind],7);
 }
@@ -2324,20 +2648,23 @@ function useSkill() {
   if(mode!=='run'||inRoom||RS.cool>0||!RS.ammo) return;
   const kind=currentSkill(), boost=boosted();
   if(!kind) return;
-  RS.cool=1.2; RS.ammo--; skillUI();
+  RS.cool=1.2-statLevel('int')*.075; RS.ammo--; skillUI();
   let x=P1.x+P1.w/2,y=P1.y+P1.h-5;
   beep(450,.18,'triangle',.08,1040);
   if(kind==='電') {
     const hit=new Set();
     for(let i=0;i<2;i++) {
       const dist=e=>Math.hypot(e.x+e.w/2-x,e.y+e.h/2-y);
-      const target=enemies.filter(e=>e.alive&&!hit.has(e)&&dist(e)<(boost?135:86)).sort((a,b)=>dist(a)-dist(b))[0];
+      const target=enemies.filter(e=>e.alive&&!hit.has(e)&&dist(e)<(boost?135:86)+statLevel('spd')*5).sort((a,b)=>dist(a)-dist(b))[0];
       if(!target) { if(!i) ring(x,y,6,60,.22,E_COL[kind],.8); break; }
       const tx=target.x+target.w/2,ty=target.y+target.h/2;
       RS.arcs.push({x,y,tx,ty,life:.2}); hit.add(target);
       skillHit(target,kind); x=tx; y=ty;
     }
-  } else RS.shots.push({x,y,vx:P1.face*190,kind,boost,life:1.15,hit:new Set()});
+  } else {
+    const fireLevel=kind==='炎'?statLevel('str'):0;
+    RS.shots.push({x,y,vx:P1.face*190,kind,boost,radius:boost&&kind==='氷'?8:3+fireLevel,life:1.15+fireLevel*.05,hit:new Set()});
+  }
 }
 function tickSkills(dt) {
   RS.cool=Math.max(0,RS.cool-dt); RS.borrow=Math.max(0,RS.borrow-dt);
@@ -2347,13 +2674,97 @@ function tickSkills(dt) {
   RS.shots=RS.shots.filter(q=>{
     q.x+=q.vx*dt;
     if((q.life-=dt)<=0 || solid(Math.floor(q.x/T),Math.floor(q.y/T))) return false;
-    const r=q.kind==='氷' && q.boost?8:3;
+    const r=q.radius ?? (q.kind==='氷' && q.boost?8:3);
     for(const e of enemies) if(e.alive&&!q.hit.has(e)&&q.x+r>e.x&&q.x-r<e.x+e.w&&q.y+r>e.y&&q.y-r<e.y+e.h) {
       q.hit.add(e); skillHit(e,q.kind);
       if(q.kind!=='炎'||!q.boost) return false;
     }
     return true;
   });
+}
+// 分岐は平らな空き地に足す。通常の床・箱・穴を上書きしない。
+const STAT_TRAILS = [
+  ['str',1],['spd',1],['int',1],['spd',2],['int',2],
+  ['str',1],['int',3],['str',2],['str',3]
+];
+function trailRequirement(id){
+  const [key,initial]=STAT_TRAILS[id];
+  return {key,level:Math.min(4,initial+Math.min(2,S.loop))};
+}
+function initStatTrail(node) {
+  if (node.id===0 && !S.loop && !S.clears) return;
+  const {key,level}=trailRequirement(node.id);
+  const mid=Math.floor(RS.mainFlags[0]/T), end=LW-(node.th==='boss'?40:19);
+  let col=-1, score=Infinity;
+  for(let c=12;c<end;c++) {
+    const span=key==='spd'?[-2,-1,0,1]:[0];
+    const clear=span.every(d=>{
+      const x=c+d, floor=G[GROUND][x];
+      return (floor===1||floor===7) && [4,5,6,7].every(r=>!G[r][x]) &&
+        !RS.boxes.some(b=>Math.floor(b.x/T)===x);
+    });
+    const cost=Math.abs(c-mid-8)+(c<mid?12:0);
+    if(clear&&cost<score){col=c;score=cost}
+  }
+  if(col<0) return;
+  const x=col*T+8;
+  RS.statTrail={key,level,x,found:false,hinted:false,steps:key==='spd'?[{x:x-32,width:21,y:112},{x:x-11,width:26,y:96}]:[]};
+}
+function finishStatTrail(site) {
+  site.found=true;
+  const stat=STAT_PROGRESS.find(v=>v.key===site.key);
+  S.coins+=4;
+  const gain=increaseStat(site.key,1.5);
+  burst(site.x,100,stat.color,14);
+  beep(590,.16,'triangle',.055,1070);
+  showMsg('寄り道クリア！ ◆ +4'+(gain>0?'　'+stat.label+' +'+Math.round(gain*100)/100:''),1800);
+  save();
+}
+function readStatSign(p) {
+  const site=RS.statTrail;
+  if(inRoom||site?.key!=='int'||site.found||Math.abs(p.x+p.w/2-site.x)>12||p.y+p.h<127) return false;
+  if(statLevel('int')<site.level){
+    if(statLevel('int')>0)showMsg('この印には賢さ '+STAT_STEPS[site.level-1]+' が必要だよ。',1200);
+    return false;
+  }
+  finishStatTrail(site);return true;
+}
+function updateStatTrail(p,oldY) {
+  const site=RS.statTrail;
+  if (inRoom || !site || site.found) return;
+  const close=Math.abs(p.x+p.w/2-site.x), level=statLevel(site.key);
+  if (site.key==='int' && level===0) return;
+  if (close<32&&!site.hinted) {
+    site.hinted=true;
+    const stat=STAT_PROGRESS.find(v=>v.key===site.key);
+    const tips={str:'赤い岩は下から叩こう',spd:'風の足場を使って光るビットへ',int:'紫の印の前で ▼ を押そう'};
+    showMsg(level<site.level?stat.label+' '+STAT_STEPS[site.level-1]+' で寄り道が開くよ':tips[site.key],1300);
+  }
+  if (level<site.level) return;
+  if (site.key==='str' && close<12 && oldY>=109 && p.y<109) finishStatTrail(site);
+  if (site.key==='spd' && close<12 && p.y+p.h<99) finishStatTrail(site);
+}
+function drawStatTrail() {
+  const site=RS.statTrail;
+  if (inRoom||!site||(site.found&&site.key!=='spd')) return;
+  const x=Math.round(site.x-cam);
+  if (x<-35||x>VW+35) return;
+  const level=statLevel(site.key);
+  if (site.key==='str') {
+    rect(x-9,94,18,15,'#452b39');rect(x-7,95,14,11,level>=site.level?'#e46e63':'#916168');
+    rect(x-6,95,7,2,'#ffa688');rect(x-2,97,2,4,'#4b2431');rect(x,100,4,2,'#4b2431');rect(x+4,102,2,4,'#4b2431');
+  } else if (site.key==='spd') {
+    for(const step of site.steps){
+      const left=Math.round(step.x-cam), lit=level>=site.level;
+      rect(left,step.y,step.width,3,lit?'#55bc99':'#42525a');
+      rect(left,step.y,step.width,1,lit?'#a0ffce':'#8a9fa5');
+    }
+    if(site.found)return;
+    rect(x-3,85,7,4,'#84ffd2');rect(x-1,83,3,8,'#b1ffdc');
+  } else if(level>0) {
+    rect(x-7,122,15,4,level>=site.level?'#a97bff':'#71608a');
+    rect(x-2,116,5,4,'#cbaaff');rect(x-1,114,3,8,'#ecdaff');
+  }
 }
 function drawOrb(x,y,kind) {
     rect(x-7,y-5,14,10,'#202133');rect(x-5,y-7,10,14,'#202133');
@@ -2362,7 +2773,7 @@ function drawOrb(x,y,kind) {
 }
 function drawSkills() {
   for(const q of RS.shots) {
-    const r=q.kind==='氷'&&q.boost?7:4;
+    const r=q.radius ?? (q.kind==='氷'&&q.boost?7:4);
     rect(q.x-cam-r,q.y-r,r*2,r*2,E_COL[q.kind]); rect(q.x-cam-2,q.y-2,4,4,'white');
   }
   for(const a of RS.arcs) {
@@ -2375,7 +2786,7 @@ function dropFor(e,skill=false) {
   const d = EDEF[e.kind], factor=skill ? .5 : 1;
   S.coins += d.c*factor; addExp(d.x*factor);
   // 踏むと命中時に+0.5、撃破時に+0.3。技は合計の半分。
-  S.str += skill ? .4 : .3;
+  increaseStat('str',skill ? .4 : .3);
   S.kills++; RS.kills++; mprog('kill');
   const r = Math.random()/factor / (curNode && !inRoom && curNode.id === dailyId() ? 2 : 1); let type = null;
   if (r < .05 + (d.star || 0)) type = 'star'; else if (r < .2) type = 'meat'; else if (r < .7) type = 'orb' + d.orb;
@@ -2449,7 +2860,10 @@ function updateRoute(p) {
   const x=p.x+p.w/2, depth=p.y+p.h-GROUND*T, hole=pitAt(x);
   for (const flag of RS.flags) if (x>=flag && flag>RS.spawn+p.w/2) {
     RS.spawn=flag-p.w/2; beep(720,.15,'triangle',.06,1150);
-    showMsg('中間旗！ ここから 再開',950);
+    if(!RS.revisit && !RS.visitor && S.ancestors.length){
+      RS.visitor=S.ancestors.at(-1);RS.visitLeft=8;
+      showMsg('中間旗！ 先代の'+familyName(RS.visitor.form,RS.visitor.family)+'が8秒間ビットを集めるよ',1700);
+    }else showMsg('中間旗！ ここから 再開',950);
   }
   for (const h of RS.pits) {
     if (h.bits && Math.abs(x-(h.left*T-8))<12 && depth>=-22 && depth<=2) {
@@ -2643,7 +3057,10 @@ function drawStarRush() {
 function collectItem(it) {
   const p = P1; beep(900, .1, 'triangle', .07, 1300); burst(it.x + 4, it.y + 4, '#fff', 6);
   if (it.type === 'evo') { if (!S.inv[it.id]) { S.inv[it.id] = 1; const d = ITEMS.find(i => i.id === it.id); showMsg('✨ ' + d.nm + ' を ゲット！\n育成画面の「アイテム」で 使えるよ', 2800); } }
-  else if (it.type[0] === 'o') { const k = it.type[3]; if (k === 'S') S.str += 1.5; else if (k === 'V') S.spd += 1.5; else S.int += 1.5; showMsg(KIND_TXT[k] + ' +1.5', 900); }
+  else if (it.type[0] === 'o') {
+    const k=it.type[3], gain=increaseStat({S:'str',V:'spd',I:'int'}[k],1.5);
+    showMsg(KIND_TXT[k]+(gain>0?' +'+(Math.round(gain*100)/100):'は上限に達したよ'),900);
+  }
   else if (it.type === 'meat') { S.hunger = clamp(S.hunger + 15, 0, 100); S.energy = Math.min(100, S.energy + 20); showMsg('お肉！ 元気 +20', 900); }
   else if (it.type === 'star') {
     p.star=7; RS.star=true;
@@ -2657,7 +3074,9 @@ function updateRun(dt) {
   RS.fade=Math.max(0,RS.fade-dt);
   if (RS.slow>0) { RS.slow-=dt; dt*=.35; }
   const p = P1, f = F(), sp = f.spd * (tired() ? .7 : 1) * (p.star > 0 ? 1.15 : 1), target = (keys.r - keys.l) * sp;
-  p.vx += (target - p.vx) * Math.min(1, dt * 12); if (target) p.face = target > 0 ? 1 : -1;
+  const reverseInAir = !p.onGround && target*p.vx<0;
+  const control = reverseInAir ? 12+statLevel('spd')*1.6 : 12;
+  p.vx += (target - p.vx) * Math.min(1, dt * control); if (target) p.face = target > 0 ? 1 : -1;
   p.vy = Math.min(p.vy + 600 * dt, 320); if (has('glide') && keys.j && !p.onGround && p.vy > 45) p.vy = 45;
   const prevY=p.y; moveX(p, p.vx * dt); moveY(p, p.vy * dt);
   if (p.onGround) { p.coyote = .1; p.air2 = false; } else p.coyote -= dt;
@@ -2670,14 +3089,17 @@ function updateRun(dt) {
   updateLintDetour(p);
   tickVolcanoVent(p,dt);
   if (mode!=='run') return;
-  const rad = has('magnet') ? 26 : 9;
+  updateStatTrail(p,prevY);
+  const visiting=!inRoom && RS.visitLeft>0;
+  if(visiting)RS.visitLeft=Math.max(0,RS.visitLeft-dt);
+  const rad = visiting?46:has('magnet') ? 26 : 9;
   for (const k of coinsL) {
     if (k.got) continue; const dx = k.x - (p.x + p.w / 2), dy = k.y - (p.y + p.h / 2);
     if (has('magnet') && Math.abs(dx) < 40 && Math.abs(dy) < 40) {
       const x=k.x-dx*dt*6, y=k.y-dy*dt*6;
       if (coinSpace(x,y)) { k.x=x; k.y=y; }
     }
-    if (Math.abs(dx) < rad && Math.abs(dy) < Math.max(rad, 10)) { k.got = true; S.coins++; addExp(1); S.spd += .15; mprog('coin'); beep(1000, .08, 'square', .04, 1400); burst(k.x, k.y, '#5cf2ff', 4); }
+    if (Math.abs(dx) < rad && Math.abs(dy) < Math.max(rad, 10)) { k.got = true; S.coins++; addExp(1); increaseStat('spd',.15); mprog('coin'); beep(1000, .08, 'square', .04, 1400); burst(k.x, k.y, '#5cf2ff', 4); }
   }
   /* アイテム */
   for (let i = items.length - 1; i >= 0; i--) {
@@ -2699,7 +3121,7 @@ function updateRun(dt) {
     if (e.frozen>0) {
       e.frozen=Math.max(0,e.frozen-dt);
       if(p.vy>0 && p.y+p.h>=e.y && p.y+p.h-e.y<9 && p.x+p.w>e.x && p.x<e.x+e.w) {
-        p.vy=-170; S.str+=.5; killEnemy(e,'stomp');
+        p.vy=-170; increaseStat('str',.5); killEnemy(e,'stomp');
       }
       continue;
     }
@@ -2737,13 +3159,13 @@ function updateRun(dt) {
     if (p.x < e.x + e.w && p.x + p.w > e.x && p.y < e.y + e.h && p.y + p.h > e.y) {
       const stomp = p.vy > 0 && p.y + p.h - e.y < (k === 'boss' ? 12 : 9);
       if (p.star > 0) {                                   // スター：ふれた敵を倒す
-        if (k === 'boss') { if (e.flash <= 0) { e.hp--; e.flash = .6; burst(e.x + 10, e.y + 4, '#ff4a7a', 8); if (e.hp <= 0) { e.alive = false; bossDown(); S.coins += 15; addExp(15); S.str += 4; burst(e.x + 10, e.y + 8, '#ffe14d', 24); showMsg('ホストを 倒した！', 1800); } } }
+        if (k === 'boss') { if (e.flash <= 0) { e.hp--; e.flash = .6; burst(e.x + 10, e.y + 4, '#ff4a7a', 8); if (e.hp <= 0) { e.alive = false; bossDown(); S.coins += 15; addExp(15); increaseStat('str',4); burst(e.x + 10, e.y + 8, '#ffe14d', 24); showMsg('ホストを 倒した！', 1800); } } }
         else killEnemy(e, 'star');
       } else if (k === 'shell' && e.st === 'still') {     // 甲羅を蹴とばす
         if (e.kick <= 0) { e.st = 'slide'; e.vx = (p.x + p.w / 2 < e.x + e.w / 2 ? 1 : -1) * 150; e.kick = .25; beep(420, .1, 'square', .05, 700); if (stomp) p.vy = -120; }
       } else if (stomp && k !== 'spiky') {
-        p.vy = -170; S.str += .5; beep(300, .12, 'square', .06, 120);
-        if (k === 'boss') { e.hp--; e.flash = .4; burst(e.x + 10, e.y + 4, '#ff4a7a', 8); if (e.hp <= 0) { e.alive = false; bossDown(); S.coins += 15; addExp(15); S.str += 4; burst(e.x + 10, e.y + 8, '#ffe14d', 24); showMsg('ホストを 倒した！', 1800); } }
+        p.vy = -170; increaseStat('str',.5); beep(300, .12, 'square', .06, 120);
+        if (k === 'boss') { e.hp--; e.flash = .4; burst(e.x + 10, e.y + 4, '#ff4a7a', 8); if (e.hp <= 0) { e.alive = false; bossDown(); S.coins += 15; addExp(15); increaseStat('str',4); burst(e.x + 10, e.y + 8, '#ffe14d', 24); showMsg('ホストを 倒した！', 1800); } }
         else if (k === 'shell') { if (e.st === 'walk') { e.st = 'still'; e.vx = 0; e.h = 6; e.y = GROUND * T - 6; e.kick = .25; dropFor(e); burst(e.x + 5, e.y + 3, '#ffe14d', 6); } else { e.st = 'still'; e.vx = 0; e.kick = .25; } }
         else killEnemy(e, 'stomp');
       } else if (!(k === 'shell' && e.kick > 0)) hurt(p);
@@ -2828,16 +3250,19 @@ function clearStage() {
     runResult.firstLight=true;
   }
   markGrowth('adventure');
+  rememberGrowth('worlds',nd.id);
   const unlockedHelp=boss && RS.boss && S.loop===0;
   S.retry=null; addExp(10); S.coins += 10; S.joy = Math.min(100, S.joy + 10);
-  S.str += th.b[0]; S.spd += th.b[1]; S.int += th.b[2]; S.clears++; S.coins = Math.round(S.coins);
+  const gains=STAT_PROGRESS.map((stat,i)=>increaseStat(stat.key,th.b[i]));
+  S.clears++; S.coins = Math.round(S.coins);
   if (boss) { S.loop++; S.at = -1; S.vis = []; } else { S.at = nd.id; if (!S.vis.includes(nd.id)) S.vis.push(nd.id); }
   mprog('clear'); if (RS.hurt === 0) S.noHit++;
   const got = awardItems(nd); save(); cloudSave(); beep(660, .6, 'triangle', .08, 1320);
   const items=got.map(i=>i.ic+' '+i.nm).join('　');
-  runResult.reward='クリア報酬　◆ +10　'+bonusText(th)+(items?'｜入手 '+items:'');
+  runResult.reward='クリア報酬　◆ +10　'+bonusText(th,gains)+(items?'｜入手 '+items:'');
   runResult.next=unlockedHelp?'次の周からリントが同行するよ。':boss?'次の周へ進めるよ。':
     nd.nx.length>1?'次は分かれ道。マップで行き先を選ぼう。':nd.nx.length?'次は '+MAP[nd.nx[0]].nm+'。':'';
+  if(boss&&hasNewEgg())runResult.next+=' 育成に戻ると新しいタマゴを迎えられるよ。';
 }
 function presentRunResult() {
   if (!runResult || !$('runResult').hidden) return;
@@ -2942,7 +3367,18 @@ function drawRun(dt) {
     }
     rect(x,140+wv,T,2,hz); alpha(.6, () => rect(x, GROUND * T + 12 + wv, T, 2, '#fff')); alpha(.35, () => rect(x + 3, GROUND * T + 22, 4, 1, '#fff')); }
   for (let r = 0; r < ROWS; r++) for (let c = c0; c <= c1; c++) {
-    if (c >= LW) break; const v = G[r][c]; if (!v || v === 3) continue; const x = c * T - cam, y = r * T;
+    if (c >= LW) break; const v = G[r][c]; if (!v) continue;
+    const x = c*T-cam, y=r*T;
+    if (v===3) {
+      const insight=statLevel('int');
+      if (!inRoom && insight>0 && Math.abs(P1.x-c*T)<26+insight*14) {
+        alpha(.44,()=>{
+          rect(x+2,y+2,T-4,1,'#ac86ff');rect(x+2,y+T-3,T-4,1,'#ac86ff');
+          rect(x+2,y+2,1,T-4,'#ac86ff');rect(x+T-3,y+2,1,T-4,'#ac86ff');
+        });
+      }
+      continue;
+    }
     if (v === 7) {
       rect(x,y,T,7,'#c2e4ff');rect(x,y,T,3,'#fff');
       rect(x+2,y+7,12,3,'#91b3ff');rect(x+5,y+10,6,2,'#7793ec');
@@ -2978,8 +3414,14 @@ function drawRun(dt) {
   if(inRoom) drawRoomPuzzle(); else { drawHarvest(); drawSkills(); }
   drawStarBoxCue();
   drawVolcanoVent();
+  drawStatTrail();
   drawLintDetour();
   drawLint();
+  if(!inRoom&&RS.visitLeft>0&&mode==='run'){
+    const x=clamp(P1.x-cam-P1.face*29,0,VW-16), y=Math.max(26,P1.y-24+Math.sin(t*5)*3);
+    drawImg(ancestorSprite(RS.visitor),x,y,1,P1.face<0);
+    rect(x,y+17,16,2,'#273142');rect(x,y+17,Math.ceil(RS.visitLeft*2),2,'#ffdc64');
+  }
   if (!P1.hidden && (P1.inv <= 0 || Math.floor(t * 12) % 2 === 0 || P1.inv > 1.1)) drawPlayer();
   drawParts(dt, cam);
   if (!inRoom && curNode.th==='cave' && mode==='run') {
@@ -3071,6 +3513,8 @@ function gridBG(night) {
 }
 function drawCare(dt) {
   gridBG(S.sleeping);
+  if(mode==='panel'&&($('plazaView')||$('eggView'))){drawPlaza();return}
+  if(mode==='care'&&!S.form&&S.ancestors.length)drawImg(ancestorSprite(S.ancestors.at(-1)),49,68-Math.abs(Math.sin(t*3))*4,2);
   if (mode === 'evolve') {
     const e = EVO_T - evoT; rect(0, 0, VW, VH, '#02030c');
     for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283 + t * .8, r0 = 24 + (e * 50 + i * 9) % 80; alpha(.3, () => rect(128 + Math.cos(a) * r0, 76 + Math.sin(a) * r0 * .6, 2, 2, '#5cf2ff')); }
