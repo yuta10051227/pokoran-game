@@ -1075,6 +1075,7 @@ function genLevel(node) {
   for (let i = 0; i < 4; i++) for (let j = 0; j <= i; j++) G[GROUND - 1 - j][LW - 15 + i] = 2;
   if (boss) enemies.push({ kind: 'boss', x: (LW - 28) * T, y: GROUND * T - 16, w: 20, h: 16, vx: -34, vy: 0, alive: true, hp: 3, minX: (LW - 36) * T, maxX: (LW - 19) * T, flash: 0, st: 'walk', kick: 0 });
   flagX = poleX();
+  placeCoinsInOpenSpace(LW - 9);
   tleft = 142 + Math.ceil((LW - ROUTE_LENGTH[0]) * .3);
 }
 /* ボーナス部屋 */
@@ -1106,7 +1107,38 @@ function genRoom() {
   const exit=LW-4;
   pipes.push({ c:exit, r:7, kind:'exit', tc:-1 });
   G[7][exit]=6; G[7][exit+1]=6;
+  placeCoinsInOpenSpace(exit);
   flagX = 1e9;
+}
+// 描画範囲を含めて確認し、まだ見えていない隠しブロックも避ける。
+function coinSpace(x, y) {
+  if (x < 3 || x >= LW*T-3 || y < 5 || y >= GROUND*T-4) return false;
+  for (const px of [x-3,x+3]) {
+    for (const py of [y-5,y+4]) {
+      if (G[Math.floor(py/T)][Math.floor(px/T)]) return false;
+    }
+  }
+  return true;
+}
+function placeCoinsInOpenSpace(endCol) {
+  const used = new Set(coinsL.filter(c=>coinSpace(c.x,c.y)).map(c=>c.x+','+c.y));
+  for (const coin of coinsL) {
+    if (coinSpace(coin.x,coin.y)) continue;
+    let best = null, distance = Infinity;
+    for (let col=2; col<endCol; col++) {
+      for (let row=2; row<=GROUND; row++) {
+        if (!solid(col,row) || G[row-1][col]) continue;
+        const x=col*T+8, y=row*T-8, key=x+','+y;
+        const score=Math.abs(x-coin.x)*2+Math.abs(y-coin.y);
+        if (score>=distance || used.has(key) || !coinSpace(x,y)) continue;
+        best={x,y,key}; distance=score;
+      }
+    }
+    if (best) {
+      coin.x=best.x; coin.y=best.y;
+      used.add(best.key);
+    }
+  }
 }
 function solid(c, r) { if (r < 0 || r >= ROWS) return false; if (c < 0 || c >= LW) return true; const v = G[r][c]; return v > 0 && v !== 3; }
 
@@ -2019,7 +2051,10 @@ function updateRun(dt) {
   const rad = has('magnet') ? 26 : 9;
   for (const k of coinsL) {
     if (k.got) continue; const dx = k.x - (p.x + p.w / 2), dy = k.y - (p.y + p.h / 2);
-    if (has('magnet') && Math.abs(dx) < 40 && Math.abs(dy) < 40) { k.x -= dx * dt * 6; k.y -= dy * dt * 6; }
+    if (has('magnet') && Math.abs(dx) < 40 && Math.abs(dy) < 40) {
+      const x=k.x-dx*dt*6, y=k.y-dy*dt*6;
+      if (coinSpace(x,y)) { k.x=x; k.y=y; }
+    }
     if (Math.abs(dx) < rad && Math.abs(dy) < Math.max(rad, 10)) { k.got = true; S.coins++; addExp(1); S.spd += .15; mprog('coin'); beep(1000, .08, 'square', .04, 1400); burst(k.x, k.y, '#5cf2ff', 4); }
   }
   /* アイテム */
