@@ -895,11 +895,16 @@ function routeSection(kind, start, width, level, r, solids, gap, reward, spawn) 
       break;
   }
 }
+// 分岐先に数マスの差を持たせながら、奥の面ほど長くする。
+const ROUTE_LENGTH = [70, 80, 82, 90, 92, 94, 100, 102, 114];
+function routeLength(node) { return ROUTE_LENGTH[node.id] + Math.min(S.loop, 4) * 6; }
 function genLevel(node) {
+  const depth = DEPTH[node.id];
+  const lap = Math.min(S.loop, 4);
   const th = TH[node.th], form = FORMS[S.form], diff = S.clears + S.loop * 3, boss = node.th === 'boss';
   const r = rng(node.id * 131 + diff * 7919 + 5);
   curNode = node; curTh = th; walkerSpr = mkWalker(th.en); inRoom = false; stash = null; forced = {};
-  LW = 70 + Math.min(diff, 14) * 5 + (boss ? 22 : 0);
+  LW = routeLength(node);
   G = [...Array(ROWS)].map(() => new Uint8Array(LW)); coinsL = []; enemies = []; items = []; bolts = []; pipes = [];
   const gap = new Uint8Array(LW), solids = [], eList = [];
   const lv = form.lv, maxGap = lv <= 1 ? 2 : 3, maxPillar = lv <= 1 ? 1 : 2, platRow = lv <= 1 ? 7 : 6;
@@ -913,7 +918,8 @@ function genLevel(node) {
   const reward = (col,row) => coinsL.push({x:col*T+8,y:row*T+8,got:false});
   const spawn = (col,kind) => {
     const d=EDEF[kind], x=col*T;
-    const e={kind,x,y:GROUND*T-d.h,w:d.w,h:d.h,vx:-22,vy:0,alive:true,st:'walk',
+    const pace = 22 + depth + lap;
+    const e={kind,x,y:GROUND*T-d.h,w:d.w,h:d.h,vx:-pace,vy:0,alive:true,st:'walk',
       cd:1+r()*1.5,onGround:true,bx:x,by:64+r()*10,ph:r()*6,kick:0};
     if(kind==='flyer'){e.y=e.by;e.vx=-28}
     if(kind==='turret')e.vx=0;
@@ -969,7 +975,7 @@ function genLevel(node) {
       c += wd + 3 + Math.floor(r() * 3);
     } else {
       const kinds = intro ? [th.ek[0]] : th.ek.filter(kd => !(lv <= 1 && kd === 'turret')); const kd = kinds[Math.floor(r() * kinds.length)], d = EDEF[kd];
-      const e = { kind: kd, x: c * T, y: GROUND * T - d.h, w: d.w, h: d.h, vx: -(kd === 'spiky' ? 16 : 22) - Math.min(diff, 10) * 1.2, vy: 0, alive: true, st: 'walk', cd: 1 + r() * 1.5, onGround: true, bx: c * T, by: (GROUND - 3) * T - 6 + r() * 14, ph: r() * 6, kick: 0 };
+      const e = { kind: kd, x: c * T, y: GROUND * T - d.h, w: d.w, h: d.h, vx: -(kd === 'spiky' ? 16 : 22) - (depth + lap), vy: 0, alive: true, st: 'walk', cd: 1 + r() * 1.5, onGround: true, bx: c * T, by: (GROUND - 3) * T - 6 + r() * 14, ph: r() * 6, kick: 0 };
       if (kd === 'flyer') { e.y = e.by; e.vx = -28; }
       if (kd === 'turret') e.vx = 0;
       eList.push(e);
@@ -1069,7 +1075,7 @@ function genLevel(node) {
   for (let i = 0; i < 4; i++) for (let j = 0; j <= i; j++) G[GROUND - 1 - j][LW - 15 + i] = 2;
   if (boss) enemies.push({ kind: 'boss', x: (LW - 28) * T, y: GROUND * T - 16, w: 20, h: 16, vx: -34, vy: 0, alive: true, hp: 3, minX: (LW - 36) * T, maxX: (LW - 19) * T, flash: 0, st: 'walk', kick: 0 });
   flagX = poleX();
-  tleft = Math.floor(100 + LW * .6);
+  tleft = 142 + Math.ceil((LW - ROUTE_LENGTH[0]) * .3);
 }
 /* ボーナス部屋 */
 function genRoom() {
@@ -1346,6 +1352,7 @@ function initHarvest(i) {
   if(curNode.th==='plains'&&!S.inv.seed) box(pipes[0].c+2,{seed:true},1);
   for(const o of RS.orbs) box(Math.floor(o.x/T),o);
   if(curNode.th==='gate'&&!Object.keys(forced).length) box(10,{star:true});
+  if(curNode.th==='forest'||curNode.th==='cave') box(Math.floor(RS.mainFlags[0]/T)+2,{star:true});
 }
 function openBox(q) {
   q.got=true; q.opened=t;
@@ -1480,12 +1487,35 @@ function openMap() {
     b.innerHTML = '<span class="ic"></span><span><span class="nn"></span><small></small></span>';
     b.querySelector('.ic').append(foodImage(id)); b.querySelector('.nn').textContent = stageNo(n.id) + '  ' + n.nm;
     b.querySelector('small').textContent = n.th === 'boss' ? 'ボスが 待ってる！ 全部 のびる ' + bonusText(th) : 'クリアで ' + bonusText(th);
+    b.querySelector('small').textContent += '　全 ' + routeLength(n) + ' マス';
     if (n.id === dailyId()) b.querySelector('small').textContent += '  ⭐今日のボーナス：ドロップ2倍';
     b.querySelector('small').append(el('div','crop',(dailyDish().wish===id?'★ 大好物　':'')+foodName(id)+' / '+foodName(id+9)));
     b.onclick = () => startRun(n); box.appendChild(b);
   });
 }
 $('mapBack').onclick = () => { mode = 'care'; document.body.classList.remove('mapping'); ui(); };
+const LINT_SPR = mkSpr([
+  '....oo....',
+  '...oaao...',
+  '...ohho...',
+  '.ooohaooo.',
+  'oabwbwbaao',
+  '.obpbpboo.',
+  '...ohoo...',
+  '...oao....',
+  '....o.....',
+], {a:'#66e9c6',h:'#e3ffe8',b:'#2e8d94'});
+function drawLint() {
+  if (!RS.helper || inRoom || P1.hidden || (mode !== 'run' && mode !== 'goal')) return;
+  const x = Math.round(clamp(P1.x + P1.w/2 - P1.face*15 - cam, 6, VW-6));
+  const y = Math.round(P1.y - 6 + Math.sin(t*6) * 3);
+  drawImg(LINT_SPR, x-5, y, 1);
+  if (RS.helper.ready) {
+    rect(x, y-3, 1, 2, '#fff1a1');
+    rect(x-1, y-2, 3, 1, '#fff1a1');
+  }
+}
+
 function startRun(node,revisit=false) {
   if (S.energy <= 0 || S.sleeping) return;
   genLevel(node);
@@ -1493,6 +1523,7 @@ function startRun(node,revisit=false) {
   cam = 0; parts = []; keys.l = keys.r = keys.j = keys.d = 0; goal = null;
   RS = { hurt: 0, kills: 0, star: false, boss: false, used: 0, lim: LW * T / 42, tl0: tleft }; resetFx();
   RS.revisit=revisit;
+  RS.helper = !revisit && S.loop >= 1 && S.bossWin > 0 ? {ready: true} : null;
   if(!S.trails.includes(node.id)) S.trails.push(node.id);
   initRoute(); initSkills(); initHarvest(node.id); showForage();
   const retry=S.retry;
@@ -1505,10 +1536,13 @@ function startRun(node,revisit=false) {
   }
   mode = 'run'; document.body.classList.remove('mapping'); document.body.classList.add('running'); $('msg').className = '';
   ui();
-  showMsg((revisit?'食材探し　':'WORLD ') + stageNo(node.id) + '\n' + TH[node.th].ic + ' ' + node.nm+'　？を下から叩こう', 1900); if (tired()) setTimeout(() => { if(mode==='run') showMsg('疲れてる…ゆっくりしか 動けない', 2000); }, 1900);
+  const openingTip = RS.helper ? 'リントが合流！ この面で一度守ってくれる' : '？を下から叩こう';
+  showMsg((revisit?'食材探し　':'WORLD ') + stageNo(node.id) + '\n' + TH[node.th].ic + ' ' + node.nm + '\n' + openingTip, 1900);
+  if (tired()) setTimeout(() => { if(mode==='run') showMsg('疲れてる…ゆっくりしか 動けない', 2000); }, 1900);
 }
 let homecoming=0;
 function endRun() {
+  RS.helper = null;
   homecoming = S.energy>0 && RS.harvest.every(q=>q.got) ? t+2.2 : 0;
   mode = 'care'; document.body.classList.remove('running', 'mapping'); cam = 0; parts = []; goal = null; inRoom = false; stash = null; save(); cloudSave(); ui(); }
 $('quit').onclick = endRun;
@@ -1655,7 +1689,8 @@ function skillUI() {
   const hint={炎:'炎・直進',氷:'氷・4秒凍結',電:'電気・2体に連鎖'};
   const power={炎:'炎・貫通',氷:'氷・大きな氷弾',電:'電気・広い範囲'};
   const detail=inRoom?'ボーナス部屋':!RS.ammo?'技を使い切った':!kind?(RS.orbs.some(o=>!o.got)?'色つき？で技を借りよう':'使える技なし'):(boosted()?power:hint)[kind];
-  $('stageInfo').textContent='中間旗 '+active+'/'+RS.flags.length+'　'+detail;
+  const helperStatus = RS.helper && !inRoom ? (RS.helper.ready ? '　リント 盾あり' : '　リント 同行中') : '';
+  $('stageInfo').textContent='中間旗 '+active+'/'+RS.flags.length+'　'+detail+helperStatus;
   const label=kind ? kind+(boosted()?'＋':'')+' ×'+RS.ammo : '技';
   btn.textContent=label+'\n'+(!kind?(RS.orbs.some(o=>!o.got)?'オーブ':'なし'):RS.cool>0?RS.cool.toFixed(1)+'秒':RS.borrow>0?Math.ceil(RS.borrow)+'秒':'技');
 }
@@ -1850,6 +1885,14 @@ function loseHeart() {
 }
 function hurt(p) {
   if (p.inv > 0 || p.star > 0) return false;
+  if (RS.helper?.ready && !inRoom) {
+    RS.helper.ready = false;
+    p.inv = 1.5;
+    ring(p.x+p.w/2,p.y+6,6,19,.45,'#6fffd4',.95);
+    beep(630,.2,'triangle',.06,1030);
+    showMsg('リントが守ってくれた！', 1100);
+    return false;
+  }
   if(!RS.revisit && S.supplies.guard>0) {
     S.supplies.guard--; p.inv=1.5; save(); showMsg('お守りが 防いだ！',900);
     ring(p.x+p.w/2,p.y+6,6,18,.4,'#fff59a',.9); return false;
@@ -1858,12 +1901,94 @@ function hurt(p) {
   if (loseHeart()) return true;
   hitstop = .08; shakeT = .15; shakeA = 2; p.vy = -100; p.vx = -p.face * 50; p.inv = 1.2; beep(150, .25, 'sawtooth', .07, 60); showMsg(lost ? 'いたっ！ ビットを ' + lost + 'こ 落とした' : 'いたっ！', 1200); return true;
 }
+const STAR_RUSH_SPRITE = mkSpr(
+  ['...oooo...','..oaayyo..','.oaawyaao.','oaywyayayo','oayayaayao','.oaaaayao.','..oo.ooo..','.o......o.'],
+  {a:'#a26aff',y:'#ffe87c'}
+);
+const STAR_RUSH_SIZE = 9;
+function rushSpace(x,y) {
+  return [x,x+STAR_RUSH_SPRITE.width-1].every(px=>[y,y+STAR_RUSH_SPRITE.height-1].every(py=>
+    !solid(Math.floor(px/T),Math.floor(py/T))));
+}
+function spawnRushEnemy(rush,p) {
+  const w=STAR_RUSH_SPRITE.width, h=STAR_RUSH_SPRITE.height;
+  const x0=p.x+p.w/2-w/2, y0=clamp(p.y+p.h/2-h/2,2*T,GROUND*T-h);
+  const rightLimit=curNode.th==='boss'?(LW-40)*T:poleX()-5*T;
+  if(x0>=rightLimit) return false;
+  // 進行側の通路を優先し、段差の手前では近距離や後ろ側も使う。
+  for(const distance of [50,68,36,24,84,-32,-48]) {
+    const x=x0+p.face*distance;
+    if(x<T || x+w>=rightLimit) continue;
+    for(const offset of [0,-T,T]) {
+      const y=clamp(y0+offset,2*T,GROUND*T-h);
+      const steps=Math.ceil(Math.abs(distance)/8);
+      let pathClear=true;
+      for(let step=0;step<=steps;step++) {
+        const ratio=step/steps;
+        if(!rushSpace(x+(x0-x)*ratio,y+(y0-y)*ratio)) { pathClear=false; break; }
+      }
+      if(!pathClear) continue;
+      const crowd=[...rush.enemies,...enemies];
+      if(crowd.some(e=>e.alive && Math.abs(e.x-x)<20 && Math.abs(e.y-y)<13)) continue;
+      rush.enemies.push({x,y,w,h,alive:true,stalled:0});
+      rush.remaining--;
+      ring(x+w/2,y+h/2,4,10,.3,'#ffe87c',.8);
+      return true;
+    }
+  }
+  return false;
+}
+function tickStarRush(p,dt) {
+  const rush=RS.starRush;
+  if(!rush) return;
+  if(p.star<=0 || inRoom || rush.map!==G) { RS.starRush=null; return; }
+  for(let i=rush.enemies.length-1;i>=0;i--) {
+    const e=rush.enemies[i];
+    const dx=p.x+p.w/2-e.x-e.w/2, dy=p.y+p.h/2-e.y-e.h/2;
+    if(Math.abs(dx)>VW || e.x>=(curNode.th==='boss'?(LW-40)*T:poleX()-3*T)) {
+      rush.enemies.splice(i,1);
+      continue;
+    }
+    const x=e.x+clamp(dx,-37*dt,37*dt), y=e.y+clamp(dy,-23*dt,23*dt);
+    const prevX=e.x, prevY=e.y;
+    if(rushSpace(x,e.y)) e.x=x;
+    if(rushSpace(e.x,y)) e.y=y;
+    e.stalled=Math.abs(e.x-prevX)+Math.abs(e.y-prevY)<dt?e.stalled+dt:0;
+    if(e.stalled>.55) { rush.enemies.splice(i,1); continue; }
+    if(p.x>=e.x+e.w || p.x+p.w<=e.x || p.y>=e.y+e.h || p.y+p.h<=e.y) continue;
+    rush.enemies.splice(i,1);
+    rush.hits++;
+    burst(e.x+e.w/2,e.y+e.h/2,'#ffe87c',8);
+    ring(e.x+e.w/2,e.y+e.h/2,4,15,.28,'#fff',.9);
+    beep(560+rush.hits*75,.13,'square',.04,840+rush.hits*90);
+  }
+  rush.delay-=dt;
+  if(rush.remaining>0 && rush.enemies.length<3 && rush.delay<=0 && p.star>.7) {
+    rush.delay=spawnRushEnemy(rush,p)?.49:.10;
+  }
+}
+function drawStarRush() {
+  const rush=RS.starRush;
+  if(!rush || rush.map!==G || inRoom || P1.star<=0) return;
+  for(const e of rush.enemies) drawImg(STAR_RUSH_SPRITE,Math.round(e.x-cam),Math.round(e.y),1);
+  const x=Math.round(clamp(P1.x+P1.w/2-cam-15,12,VW-48));
+  const y=Math.round(clamp(P1.y-16,24,GROUND*T-16));
+  if(!rush.hits) return;
+  rect(x,y,32,11,'#140c28');
+  ctx.fillStyle='#ffe87c'; ctx.font='bold 8px monospace';
+  ctx.fillText(rush.hits+' HIT',x+3,y+8);
+}
 function collectItem(it) {
   const p = P1; beep(900, .1, 'triangle', .07, 1300); burst(it.x + 4, it.y + 4, '#fff', 6);
   if (it.type === 'evo') { if (!S.inv[it.id]) { S.inv[it.id] = 1; const d = ITEMS.find(i => i.id === it.id); showMsg('✨ ' + d.nm + ' を ゲット！\n育成画面の「アイテム」で 使えるよ', 2800); } }
   else if (it.type[0] === 'o') { const k = it.type[3]; if (k === 'S') S.str += 1.5; else if (k === 'V') S.spd += 1.5; else S.int += 1.5; showMsg(KIND_TXT[k] + ' +1.5', 900); }
   else if (it.type === 'meat') { S.hunger = clamp(S.hunger + 15, 0, 100); S.energy = Math.min(100, S.energy + 20); showMsg('お肉！ 元気 +20', 900); }
-  else if (it.type === 'star') { p.star = 7; RS.star = true; showMsg('⭐ スター！ 7秒 無敵！ 敵を 倒せる', 1600); beep(1200, .4, 'square', .06, 1800); }
+  else if (it.type === 'star') {
+    p.star=7; RS.star=true;
+    if(!inRoom && !RS.starRush) RS.starRush={map:G,enemies:[],remaining:STAR_RUSH_SIZE,delay:.08,hits:0};
+    showMsg(inRoom?'⭐ スター！ 7秒 無敵！':'⭐ スターラッシュ！ 敵に 体当たり！',1600);
+    beep(1200,.4,'square',.06,1800);
+  }
 }
 
 function updateRun(dt) {
@@ -1891,6 +2016,7 @@ function updateRun(dt) {
     if (it.life <= 0 || it.y > VH + 20) { items.splice(i, 1); continue; }
     if (p.x < it.x + it.w && p.x + p.w > it.x && p.y < it.y + it.h && p.y + p.h > it.y) { collectItem(it); items.splice(i, 1); }
   }
+  tickStarRush(p,dt);
   tickSkills(dt);
   /* 敵のたま */
   for (let i = bolts.length - 1; i >= 0; i--) {
@@ -2005,12 +2131,13 @@ function clearStage() {
     showMsg('探索完了！　食材 '+RS.harvest.filter(q=>q.got).length+'/3\n'+nd.nm+'から帰還',0,true);
     return;
   }
+  const unlockedHelp=boss && RS.boss && S.loop===0;
   S.retry=null; addExp(10); S.coins += 10; S.joy = Math.min(100, S.joy + 10);
   S.str += th.b[0]; S.spd += th.b[1]; S.int += th.b[2]; S.clears++; S.coins = Math.round(S.coins);
   if (boss) { S.loop++; S.at = -1; S.vis = []; } else { S.at = nd.id; if (!S.vis.includes(nd.id)) S.vis.push(nd.id); }
   mprog('clear'); if (RS.hurt === 0) S.noHit++;
   const got = awardItems(nd); beep(660, .6, 'triangle', .08, 1320);
-  showMsg((boss ? 'ホストタワー クリア！ 新しい 世界へ' : nd.nm + ' クリア！') + '\n◆+10  ' + bonusText(th) + '\n食材 '+RS.harvest.filter(q=>q.got).length+'/3' + got.map(i => '\n✨ ' + i.ic + ' ' + i.nm + ' ゲット！').join(''), 0, true);
+  showMsg((boss ? 'ホストタワー クリア！ 新しい 世界へ' : nd.nm + ' クリア！') + '\n◆+10  ' + bonusText(th) + '\n食材 '+RS.harvest.filter(q=>q.got).length+'/3' + (unlockedHelp?'\n次の周から リントが同行！':'') + got.map(i => '\n✨ ' + i.ic + ' ' + i.nm + ' ゲット！').join(''), 0, true);
 }
 
 /* ====================== 描画 ====================== */
@@ -2095,9 +2222,11 @@ function drawRun(dt) {
   if (!inRoom) { drawRoute(); drawGoal(); }
   for (const k of coinsL) { if (k.got) continue; const w = Math.abs(Math.sin(t * 6 + k.x)) * 5 + 1, x = k.x - cam; if (x < -10 || x > VW + 10) continue; rect(x - w / 2, k.y - 5, w, 10, '#5cf2ff'); rect(x - w / 2, k.y - 5, w, 2, '#fff'); }
   for (const e of enemies) if (e.alive) drawEnemy(e, cam);
+  drawStarRush();
   for (const b of bolts) { rect(b.x - cam, b.y, b.w, b.h, '#ffe14d'); rect(b.x - cam + 1, b.y + 1, b.w - 2, 1, '#fff'); }
   for (const it of items) drawItem(it, cam);
   if(!inRoom) { drawHarvest(); drawSkills(); }
+  drawLint();
   if (!P1.hidden && (P1.inv <= 0 || Math.floor(t * 12) % 2 === 0 || P1.inv > 1.1)) drawPlayer();
   drawParts(dt, cam);
   if (!inRoom && curNode.th==='cave' && mode==='run') {
