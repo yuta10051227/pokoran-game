@@ -245,8 +245,10 @@ body.paneling:has(.growthPanel) #wrap{flex:none}
 #ppB:has(#foeGrid){display:flex;flex-direction:column;overflow:hidden}
 #foeGrid{overflow-y:auto;grid-auto-rows:max-content}
 @media(max-height:680px){body.paneling:has(#foeGrid) #cv{width:auto;height:25dvh;margin:auto}}
-#towerStory:not([hidden]){display:flex;align-items:center;gap:9px;padding:9px;background:#231b46;color:#fff1be;border:3px double #dca856;font:bold 13px/1.55 system-ui}
-#towerFace{width:52px;flex:none;image-rendering:pixelated}
+#towerStory{background:#231b46;color:#fff1be;border:3px double #dca856;font:bold 13px/1.5 system-ui}
+#towerStory summary{cursor:pointer;padding:5px 9px;line-height:32px}
+#towerFace{width:32px;vertical-align:middle;margin-right:8px;image-rendering:pixelated}
+#towerText{display:block;padding:0 10px 8px}
 </style>
 </head>
 <body>
@@ -311,7 +313,7 @@ body.paneling:has(.growthPanel) #wrap{flex:none}
   <section id="runResultCard" role="dialog" aria-modal="true" aria-labelledby="resultName">
     <div id="resultMeta"></div>
     <h2 id="resultName"></h2>
-    <div id="towerStory" hidden><img id="towerFace" alt=""><span id="towerText"></span></div>
+    <details id="towerStory" hidden><summary><img id="towerFace" alt=""><span id="towerTitle"></span></summary><span id="towerText"></span></details>
     <div id="resultFacts"></div>
     <div id="resultReward"></div>
     <div id="resultNext"></div>
@@ -897,7 +899,7 @@ const ITEMS = [
   { id: 'wind', nm: '風の羽', ic: '🪶', hint: 'スカイタワーを 立ち止まらず 一気に走り抜けて クリア', from: 8, to: 18 },
   { id: 'fire', nm: '炎のコア', ic: '🔥', hint: 'ルート火山で 敵を 2体 倒して クリア', from: 5, to: 15 },
   { id: 'bolt', nm: '稲妻の玉', ic: '⚡', hint: 'ゲートウェイの ？ブロックから ⭐を ゲットして クリア', from: 7, to: 16 },
-  { id: 'dark', nm: '闇のかけら', ic: '🌑', hint: 'こだまの塔で 殻を開けて ダメージ1回までで クリア', from: 10, to: 20 },
+  { id: 'dark', nm: '闇のかけら', ic: '🌑', hint: 'こだまの塔で ボスを倒して ダメージ1回までで クリア', from: 10, to: 20 },
 ];
 function awardItems(nd) {
   const got = [], add = id => { if (!S.inv[id]) { S.inv[id] = 1; got.push(ITEMS.find(i => i.id === id)); } };
@@ -910,15 +912,15 @@ function awardItems(nd) {
 }
 // こだまの塔。クリア時の周回加算前に、この旅の番人を記録する。
 const KEEPERS=[
-  {name:'ガラドン',friend:'トモリ',sign:'王冠',sound:'コトン',
+  {name:'ガラドン',friend:'トモリ',sign:'王冠',
    tale:'風見灯に返事を届けたあと、王冠の殻「ガラドン」から出られなくなっていた。'},
-  {name:'モリガメ',friend:'ネム',sign:'双葉',sound:'カサカサ',call:'背中の森で、小さな芽が震えてる。',cry:'お日さま、どっち？',free:'やっと空が見える！',
+  {name:'モリガメ',friend:'ネム',sign:'双葉',call:'背中の森で、小さな芽が震えてる。',
    tale:'トモリの灯りを追って、ここまで種を運んだよ。君の足あとに植えてもいい？',again:'あの足あと、今は木かげでお昼寝できるよ。'},
-  {name:'アメクジラ',friend:'シズク',sign:'潮吹き',sound:'ポツン',call:'雲の下で、雨つぶがひとつ。',cry:'雨を外に出して！',free:'ほら、雨のにおい！',
+  {name:'アメクジラ',friend:'シズク',sign:'潮吹き',call:'雲の下で、雨つぶがひとつ。',
    tale:'ネムの種に雨をあげたくて、海を丸ごと飲んじゃった。ひとしずくでよかったんだね。',again:'今日は葉っぱ一枚ぶんの雨を持ってきたよ。'},
-  {name:'ヒノツノ',friend:'カガリ',sign:'二本角',sound:'パチッ',call:'冷たい角の奥に、赤い火が見える。',cry:'火が消えちゃう！',free:'手をかざしてみて！',
+  {name:'ヒノツノ',friend:'カガリ',sign:'二本角',call:'冷たい角の奥に、赤い火が見える。',
    tale:'雨の夜、芽が凍えないように火を抱いてたの。ほら、もうつぼみが開きそう！',again:'寒い夜は、花びらの中で眠ると暖かいんだ。'},
-  {name:'ホシフクロウ',friend:'ヨイ',sign:'星の翼',sound:'リン',call:'閉じた翼の下で、星が鳴ってる。',cry:'夜空まで届けて！',free:'見て、花が咲いたよ！',
+  {name:'ホシフクロウ',friend:'ヨイ',sign:'星の翼',call:'閉じた翼の下で、星が鳴ってる。',
    tale:'みんなで咲かせた花の光を、星にしたよ。次のタマゴが夜でも道に迷わないように。',again:'あの星の下で、また小さな足音がしたよ。'}
 ];
 const keeperIndex=()=>S.loop%KEEPERS.length;
@@ -942,8 +944,8 @@ function unsealHost(e,how){
   burst(x,e.y,'#ffcd57',9);
   ring(x,e.y,5,21,.4,'#8dfff1',.9);
   if(e.hp>0){
-    const k=keeper();
-    showMsg(e.hp===2?k.sound+'……中から音がする。':'「'+(k.cry||'もう一度！ そこをたたいて！')+'」',1200);
+    beep(e.hp===2?520:660,.09,'square',.04,880);
+    skillUI();
     return;
   }
   e.alive=false;
@@ -953,14 +955,9 @@ function unsealHost(e,how){
   S.bossWin++;
   S.coins+=skill?7.5:15;addExp(skill?7.5:15);increaseStat('str',skill?2.25:4);
   burst(x,e.y+8,'#ffe14d',24);
-  const k=keeper();
-  showMsg(!S.loop?'「やっと出られた！ ぼくはトモリ」':k.friend+'「'+(S.loop>=KEEPERS.length?'おかえり！ 門を開けるね':k.free)+'」',2400);
+  beep(780,.15,'triangle',.07,1120);
+  beep(1040,.2,'triangle',.07,1320,.13);
   skillUI();
-}
-function towerLine(){
-  if(!S.loop)return 'コトン……ガラドンの中から、タマゴと同じ音がする。';
-  const k=keeper();
-  return k.name+'　'+(S.loop>=KEEPERS.length?'「また会えたね。'+k.sound+'……」':k.call);
 }
 function towerEnding(){
   if(!S.loop)return 'トモリ「タマゴの中から、コトンって呼んだよね。あのとき風見灯から返事したの、ぼくだよ」';
@@ -1260,7 +1257,7 @@ function openPlaza(){
     box.id='plazaView';
     const final=F().lv===4||F().sp, win=S.bossWin>S.generationBossStart;
     const info=el('div','backup-info');
-    info.append(el('div',null,(final?'✓':'◇')+' 完全体か特別進化　'+(win?'✓':'◇')+' 今の代で殻を開く'));
+    info.append(el('div',null,(final?'✓':'◇')+' 完全体か特別進化　'+(win?'✓':'◇')+' 今の代でボスを倒す'));
     const ready=canPassOnGeneration();
     info.append(el('small',null,ready?'トモリが見守るタマゴだよ。今の相棒と冒険を続けてもいいよ。':'両方達成すると、次のタマゴを迎えられるよ。'));
     box.append(info);
@@ -2546,7 +2543,7 @@ const enemyGuide={
   flyer:'大きな耳と小さな翼。上下しながら飛び回る。',
   turret:'その場でじっと待ち、近づくと光の玉を飛ばす。',
   rush:'スターを取ると集まる。光っている間に体当たり！',
-  boss:'こだまの塔を守る王冠の殻。中からコトンと音がする。光る留め具を3回踏もう。'
+  boss:'こだまの塔を守る王冠の殻。中からコトンと音がする。頭を3回踏もう。'
 };
 let selectedFoe='nut';
 const towerKeys=KEEPERS.map((_,i)=>i?'boss'+i:'boss');
@@ -2561,7 +2558,7 @@ $('bestiary').onclick=()=>openPanel('敵キャラ図鑑',box=>{
     const i=towerKeys.indexOf(k),boss=KEEPERS[i];
     info.textContent=!boss?enemyGuide[k]:keeperKnown(i)
       ?(i?boss.friend+'「'+boss.tale+'」':'灯守トモリ。'+boss.tale)
-      :i?boss.sign+'が目印。'+boss.call+' 光る留め具を3回踏もう。':enemyGuide.boss;
+      :i?boss.sign+'が目印。'+boss.call+' 頭を3回踏もう。':enemyGuide.boss;
   }
   const entries=[...Object.keys(enemyGuide),...towerKeys.slice(1,S.loop+1)];
   if(!entries.includes(selectedFoe))selectedFoe='nut';
@@ -2636,7 +2633,7 @@ const STAGE_GUIDE = [
   '赤い点滅のあと火柱。消えるのを待って進もう。敵を倒すと進化の手がかり。',
   '土管を足場に進む。ハテナ箱のスターを探そう。',
   '橋は乗ると崩れる。立ち止まらず向こう岸へ。',
-  '塔の王冠からコトンと音がする。光る留め具を上から3回踏もう。'
+  'ボスを3回踏んで、右の旗へ！'
 ];
 function makeStageCard(node, favorite, bonus) {
   const {id,th}=node, theme=TH[th];
@@ -2766,7 +2763,7 @@ function joinLintAtBoss(p) {
   RS.helper = {ready: true};
   ring(p.x+p.w/2,p.y+6,6,19,.45,'#6fffd4',.95);
   beep(630,.2,'triangle',.06,1030);
-  tapShell(true);showMsg('リント「中に誰かいる！ 留め具を踏んで！」',2100);
+  tapShell(true);
   skillUI();
 }
 
@@ -2853,9 +2850,11 @@ function startRun(node,revisit=false,lintReplay=false) {
   }
   mode = 'run'; document.body.classList.remove('mapping'); document.body.classList.add('running'); $('msg').className = '';
   ui();
-  const openingTip = node.th==='boss'?towerLine():lintReplayAllowed ? 'リントについていこう' : RS.helper ? 'リントが合流！ この面で一度守ってくれる' : '？を下から叩こう';
-  if(node.th==='boss')tapShell(true);
-  if(!guiding()) showMsg((revisit?'食材探し　':'WORLD ') + stageNo(node.id) + '\n' + TH[node.th].ic + ' ' + node.nm + '\n' + openingTip, 1900);
+  const openingTip = lintReplayAllowed ? 'リントについていこう' : RS.helper ? 'リントが合流！ この面で一度守ってくれる' : '？を下から叩こう';
+  if(node.th==='boss'){
+    tapShell(true);
+    showMsg(stageNo(node.id)+'　'+(revisit?node.nm:keeper().name),950);
+  }else if(!guiding()) showMsg((revisit?'食材探し　':'WORLD ') + stageNo(node.id) + '\n' + TH[node.th].ic + ' ' + node.nm + '\n' + openingTip, 1900);
   if (tired()) setTimeout(() => { if(mode==='run') showMsg('疲れてる…ゆっくりしか 動けない', 2000); }, 1900);
 }
 let homecoming=0;
@@ -3094,7 +3093,7 @@ const RUN_TIPS = [
   '赤い点滅で火柱の予告。消えたら進める',
   '白いスターを取ったら体当たりで進もう',
   '崩れる橋では止まらず渡り切ろう',
-  'の留め具を3回踏もう。折り返しが狙い目'
+  '頭を3回踏もう！'
 ];
 function skillUI() {
   const btn=$('bSkill'), kind=currentSkill(), charged=RS.ammo>0, cooling=RS.cool>0;
@@ -3108,20 +3107,22 @@ function skillUI() {
   $('runTrack').value=clamp(Math.round(100*(P1.x+P1.w/2)/poleX()),0,100);
   const status=RS.night?'星の裏道　残り '+Math.ceil(RS.night.seconds)+'秒':inRoom?'秘密の部屋':'中間旗 '+active+' / '+RS.flags.length;
   const ability=inRoom?'技はお休み':!charged?'技を使い切った':!kind?(orbs?'色つき？で技を借りよう':'技なし'):(kind+'の技'+(boosted()?'＋':'')+' 残り'+RS.ammo+'回');
-  const tip=RS.night?'星を3つ集めよう。地上で ▼ を押すと戻る':inRoom?(RS.roomPuzzle.claimed?'宝箱で ▼ 星の裏道へ　右の土管で ▼ 出口へ':'光の印を3つで宝箱が開くよ。出口の土管で ▼'):RS.lintDetour&&RS.lintDetourOpen&&!S.owned.includes('lintPin')?'リントの光る足場で、上のバッジへ':(curNode.th==='boss'?keeper().name:'')+RUN_TIPS[curNode.id];
+  const tip=RS.night?'星を3つ集めよう。地上で ▼ を押すと戻る':inRoom?(RS.roomPuzzle.claimed?'宝箱で ▼ 星の裏道へ　右の土管で ▼ 出口へ':'光の印を3つで宝箱が開くよ。出口の土管で ▼'):RS.lintDetour&&RS.lintDetourOpen&&!S.owned.includes('lintPin')?'リントの光る足場で、上のバッジへ':RUN_TIPS[curNode.id];
   setRunLabel('stageInfo',status);
   setRunLabel('stageSkill',ability);
   setRunLabel('stageAssist',helper);
   const teaching=mode==="run"&&guiding(), hint=teaching&&!inRoom?fieldGuide():null;
   $('skipRun').hidden=!teaching;
-  $('stageSkill').hidden=teaching&&!kind;
+  const host=!inRoom&&curNode.th==='boss'&&enemies.find(e=>e.kind==='boss');
+  $('stageSkill').hidden=!kind&&(teaching||!!host&&P1.x>host.minX-32);
   pointAt(hint?.[0]||'');
   const beat=Math.floor((P1.x/T-RS.finale)/8);
   const finishHint=!inRoom&&RS.beats?.[beat]&&mode==='run'
     ? '終盤 '+(beat+1)+'/'+RS.beats.length+'　'+({P:'土管の手前で高くジャンプ',G:'ビットの弧に沿って穴を越えよう',B:'橋は崩れる前に渡り切ろう',H:'段差を登り、着地先を確認'})[RS.beats[beat]]:'';
-  const host=!inRoom&&curNode.th==='boss'&&enemies.find(e=>e.kind==='boss');
-  const towerTip=host&&RS.boss?keeper().friend+'が門を開けた！ 右の旗へ':
-    host&&P1.x>host.minX-32?'光る留め具を上から踏もう　あと'+host.hp+'回':'';
+  const towerTip=!inRoom&&curNode.th==='boss'&&RS.boss?'旗へ →':
+    host&&RS.revisit?'右の旗へ →':
+    host&&P1.x>host.maxX?'← ボスは左！':
+    host&&P1.x>host.minX-32?keeper().name+'　あと'+host.hp+'回':'';
   setRunLabel('runTip',hint?hint[1]:towerTip||finishHint||tip);
   const label=kind ? kind+(boosted()?'＋':'')+' ×'+RS.ammo : '技';
   const sub=!kind?(orbs?'オーブ':'なし'):cooling?RS.cool.toFixed(1)+'秒':RS.borrow>0?Math.ceil(RS.borrow)+'秒':'技';
@@ -3359,7 +3360,7 @@ function updateRoute(p) {
     if(!RS.revisit && !RS.visitor && S.ancestors.length){
       RS.visitor=S.ancestors.at(-1);RS.visitLeft=8;
       showMsg('中間旗！ 先代の'+familyName(RS.visitor.form,RS.visitor.family)+'が8秒間ビットを集めるよ',1700);
-    }else showMsg('中間旗！ ここから 再開',950);
+    }else if(curNode.th!=='boss')showMsg('中間旗！ ここから 再開',950);
   }
   for (const h of RS.pits) {
     if (h.bits && Math.abs(x-(h.left*T-8))<12 && depth>=-22 && depth<=2) {
@@ -3732,7 +3733,7 @@ function clearStage() {
   if (bossRetreat()) {
     runResult.retryNode=nd;
     runResult.reward='拾った食材とビットは持ち帰ったよ。';
-    runResult.next=keeper().name+'の光る留め具を上から3回踏んでから、旗へ進もう。';
+    runResult.next=keeper().name+'を3回踏んでから旗へ！';
     save(); cloudSave();
     return;
   }
@@ -3756,7 +3757,7 @@ function clearStage() {
   const got = awardItems(nd); save(); cloudSave(); beep(660, .6, 'triangle', .08, 1320);
   const items=got.map(i=>i.ic+' '+i.nm).join('　');
   runResult.reward='クリア報酬　◆ +10　'+bonusText(th,gains)+(items?'｜入手 '+items:'');
-  runResult.next=unlockedHelp?'リント「次の旅も、ぼくが一緒に行くよ！」':boss?'次の周へ進めるよ。':
+  runResult.next=unlockedHelp?'リントが仲間になった！':boss?'':
     nd.nx.length>1?'次は分かれ道。マップで行き先を選ぼう。':nd.nx.length?'次は '+MAP[nd.nx[0]].nm+'。':'';
   if(boss&&hasNewEgg())runResult.next+=' 広場で次のタマゴを迎えられるよ。';
 }
@@ -3766,8 +3767,10 @@ function presentRunResult() {
   $('msg').className='';
   $('resultMeta').textContent=result.retryNode?'帰還　／　'+keeper().name+'未撃破':result.revisit?'探索完了':result.stage+'　クリア';
   $('resultName').textContent=result.name;
+  $('towerStory').open=false;
   $('towerStory').hidden=!result.tower;
   if(result.tower){
+    $('towerTitle').textContent=KEEPERS[result.keeper].friend+'の話';
     $('towerFace').src=FRIENDS[result.keeper][1].toDataURL();
     $('towerText').textContent=result.tower;
   }
@@ -3779,7 +3782,8 @@ function presentRunResult() {
   $('resultHome').textContent=result.toTable?'食卓へ':'育成に戻る';
   const invitation=result.toTable?'リンゴを食べる？ それとも森か洞窟へ行く？':'次は森と洞窟、どっちへ行く？';
   $('resultNext').textContent=result.firstLight?'ミオ「風見灯がともった！ '+invitation+'」':result.next;
-  $('resultGo').textContent=result.retryNode?keeper().name+'に再挑戦':'次のステージ';
+  $('resultNext').hidden=!$('resultNext').textContent;
+  $('resultGo').textContent=result.retryNode?keeper().name+'に再挑戦':result.tower?stageNo(0)+' へ進む':'次のステージ';
   $('resultGo').hidden=result.revisit;
   $('app').inert=true;
   $('runResult').hidden=false;
@@ -3794,12 +3798,16 @@ function dismissRunResult(next) {
   if (mode!=='clear'||!runResult) return;
   const toTable=!next&&runResult.toTable;
   const retry=next && runResult.retryNode;
+  const nextWorld=next && !!runResult.tower;
   endRun();
   if (retry && S.energy>0 && !S.sleeping) { startRun(retry); return; }
   if(toTable){kitchen();return}
   checkEvolve();
   if(next && mode==='care') {
-    if (S.energy>0 && !S.sleeping) openMap();
+    if (S.energy>0 && !S.sleeping) {
+      if(nextWorld && S.at===-1) startRun(MAP[0]);
+      else openMap();
+    }
     else showMsg('食事か睡眠で元気を回復してから出発しよう。',2400);
   } else if (mode==='care') showMsg(familyName(S.form)+'「'+scenery[curNode.id][1]+'」',2400);
 }
@@ -3809,7 +3817,8 @@ document.addEventListener('keydown',e=>{
   if ($('runResult').hidden) return;
   if (e.key==='Escape') { e.preventDefault(); dismissRunResult(false); return; }
   if (e.key==='Tab') {
-    const focusables=[$('resultHome'),$('resultGo')].filter(button=>!button.hidden);
+    const focusables=[$('resultHome'),$('resultGo')];
+    if (!$('towerStory').hidden) focusables.unshift($('towerStory').querySelector('summary'));
     const index=focusables.indexOf(document.activeElement);
     e.preventDefault();
     focusables[(index+(e.shiftKey?-1:1)+focusables.length)%focusables.length].focus();
@@ -3860,12 +3869,12 @@ function drawEnemy(e, camX) {
     rect(x-2,e.y-2,e.w+4,2,'#efffff');
   }
   if(k==='boss'){
-    // 光の帯は踏み判定の上端。残っている錠と外れた錠を色分け。
-    rect(x-1,e.y-1,22,3,'#211c40');rect(x,e.y,20,1,Math.sin(t*7)>0?'#ffed8e':'#fff');
+    // 頭上の金色の印は、踏むたびに右から消える。
     for(let i=0;i<3;i++){
-      const left=x-1+i*8, lit=i>=e.hp;
-      rect(left,e.y-25,6,6,'#271939');rect(left+1,e.y-24,4,4,lit?'#ffca53':'#8669ae');
-      rect(left+2,e.y-23,2,2,lit?'#fffbc2':'#322345');
+      const left=x-1+i*8, lit=i<e.hp;
+      rect(left,e.y-25,6,6,'#1b1130');
+      rect(left+1,e.y-24,4,4,lit?'#ffbc24':'#504567');
+      if(lit)rect(left+1,e.y-24,2,2,'#fff9bd');
     }
   }
 }
