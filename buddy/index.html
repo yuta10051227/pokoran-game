@@ -2082,42 +2082,80 @@ function genLevel(node) {
   tleft = 142 + Math.ceil((LW - ROUTE_LENGTH[0]) * .23) - Math.min(32,depth*5+lap*4);
 }
 /* ボーナス部屋 */
-function genRoom() {
-  const r=rng(421+curNode.id*4987+S.clears*371+S.loop*113);
-  const style=curNode.id%3;
-  LW = 28+Math.floor(r()*5); G = [...Array(ROWS)].map(() => new Uint8Array(LW)); coinsL = []; enemies = []; items = []; bolts = []; pipes = [];
-  for (let x = 0; x < LW; x++) { G[GROUND][x] = 1; G[GROUND + 1][x] = 1; }
-  const reward=(col,row)=>coinsL.push({x:col*T+8,y:row*T+8,got:false});
-  const offset=Math.floor(r()*3);
-  const marks=[];
-  const mark=(col,top)=>marks.push({x:col*T+8,y:top*T-8,got:false});
-  for(let j=4;j<LW-4;j+=5) reward(j,7);
-  if(style===0){
-    // 階段の上の宝箱。
-    const c=8+offset;
-    G[7][c]=2; G[6][c+1]=2; G[5][c+2]=5; G[5][c+3]=2;
-    for(let j=0;j<4;j++) reward(c+j,6-Math.min(j,2));
-    mark(c,7);mark(c+2,5);mark(c+6,GROUND);
-  } else if(style===1){
-    // 左右に分かれた小さなビット棚。
-    for(const c of [7+offset,17+offset]){
-      G[7][c-1]=2; G[6][c]=2; G[6][c+1]=2; G[6][c+2]=2; G[5][c+3]=5;
-      reward(c,5); reward(c+1,5); mark(c+1,6);
-    }
-    mark(14+offset,GROUND);
-  } else {
-    // 低い天井をくぐるルートと、その上の棚。
-    const c=9+offset;
-    for(let j=0;j<6;j++){G[5][c+j]=j===4?5:2;reward(c+j,4)}
-    G[7][c-2]=2;G[6][c-1]=2;
-    mark(c+1,5);mark(c+3,GROUND);mark(c+7,GROUND);
-  }
+const ROOM_THEMES=[
+  ['ビットの花畑','ビットを8個集めよう','ビット',27],
+  ['こもれびの隠し箱','光る葉の下からジャンプ！','隠し箱',26],
+  ['灯りの迷路','上を越えて、下の通路で鍵を探そう','青い鍵',27],
+  ['雲のかね','雲を登って一番上のかねを鳴らそう','かね',24],
+  ['真珠の海','泡の上で止まって真珠を取ろう','真珠',25],
+  ['マグマ走路','溶岩に追いつかれる前に右の旗へ！','旗',32],
+  ['三つの扉','扉の前で▼　宝箱への道を当てよう','扉',25],
+  ['砂のかけ橋','崩れる橋を渡って右の台へ！','石板',26],
+  ['小さな闘技場','コマルを上から2回踏もう！','コマル',22]
+];
+function roomFloor(width){
+  LW=width;G=Array.from({length:ROWS},()=>new Uint8Array(LW));
+  G[GROUND].fill(1);G[GROUND+1].fill(1);
+  coinsL=[];enemies=[];items=[];bolts=[];pipes=[];
+}
+function genRoom(){
+  const id=curNode.id,seed=421+id*4987+S.clears*371+S.loop*113,r=rng(seed);
+  const [name,hint,label,width]=ROOM_THEMES[id];
+  roomFloor(width);
   const exit=LW-4;
-  pipes.push({ c:exit, r:7, kind:'exit', tc:-1 });
-  G[7][exit]=6; G[7][exit+1]=6;
-  placeCoinsInOpenSpace(exit);
-  RS.roomPuzzle={marks,chestX:(exit-2)*T+8,claimed:false};
-  flagX = 1e9;
+  const q=RS.roomPuzzle={id,name,hint,label,count:0,need:[8,2,1,1,2,1,1,1,2][id],
+    chestX:(exit-2)*T+8,claimed:false,gold:rng(seed+S.secret*13591)()<1/16,
+    targets:[],tiles:[]};
+  const prize=(c,row=7)=>coinsL.push({x:c*T+8,y:row*T+8,got:false});
+  const target=(c,row)=>q.targets.push({x:c*T+8,y:row*T+8,got:false});
+  const wall=(c,h)=>{for(let i=1;i<=h;i++)G[GROUND-i][c]=2};
+  switch(id){
+    case 0:
+      for(let c=3;c<=19;c++){prize(c);if(c%2)prize(c,5);if(c%4===1)prize(c,6)}
+      break;
+    case 1:
+      for(const c of [5+Math.floor(r()*4),13+Math.floor(r()*5)]){
+        G[5][c]=3;target(c,5);
+        prize(c-2);prize(c+2);
+      }
+      break;
+    case 2:
+      // 上越しで右の入口へ。戻ると行き止まりに鍵がある。
+      wall(4,1);wall(5,2);wall(6,3);
+      G[5].fill(2,7,16);G[4][11]=2;G[3][13]=2;
+      target(7,7);prize(10,7);prize(14,7);prize(16,6);prize(9,4);
+      break;
+    case 3:
+      for(let j=0;j<5;j++){
+        const col=4+j*2;G[7-j].fill(7,col,col+2);prize(col,6-j);
+      }
+      target(13,2);
+      break;
+    case 4:
+      for(const c of [6,14]){target(c,2);prize(c-2);prize(c+2)}
+      break;
+    case 5:
+      q.lava=-32;q.speed=Math.min(44,32+S.loop*1.5);
+      for(const c of [7,13,19]){wall(c,1);prize(c,5)}
+      target(23,7);break;
+    case 6:
+      q.lucky=Math.floor(r()*3);
+      for(const c of [5,10,15])target(c,7);
+      break;
+    case 7:
+      wall(4,1);wall(5,2);wall(17,2);wall(18,2);
+      for(let c=6;c<=16;c++){
+        G[6][c]=8;q.tiles.push({c,timer:0});
+        if(c%2===0)prize(c,5);
+      }
+      target(17,5);break;
+    case 8:
+      q.rival={x:9*T,vx:-30,wait:0,flash:0};
+      break;
+  }
+  pipes.push({c:exit,r:7,kind:'exit',tc:-1});
+  G[7][exit]=6;G[7][exit+1]=6;
+  flagX=1e9;
 }
 // 描画範囲を含めて確認し、まだ見えていない隠しブロックも避ける。
 function coinSpace(x, y) {
@@ -2219,8 +2257,11 @@ function drawPlayer() {
 /* パイプに入る（▼） */
 function pressDown() {
   if (mode !== 'run') return; const p = P1; if (!p.onGround) return;
+  if(inRoom&&RS.goldRun){leaveGold();return}
   if(inRoom&&RS.night){leaveNight(false);return}
-  if(inRoom&&RS.roomPuzzle?.claimed&&Math.abs(p.x+p.w/2-RS.roomPuzzle.chestX)<15){beginNight();return}
+  if(inRoom&&warpDoor(p,RS.roomPuzzle))return;
+  if(inRoom&&p.x+p.w/2<42){exitRoom(pipes[0]);return}
+  if(inRoom&&RS.roomPuzzle?.claimed&&Math.abs(p.x+p.w/2-RS.roomPuzzle.chestX)<15){if(RS.roomPuzzle.gold)beginGold();else beginNight();return}
   if (kickGold() || readStatSign(p)) return;
   const col = Math.floor((p.x + p.w / 2) / T), row = Math.floor((p.y + p.h + 1) / T);
   if (!G[row] || G[row][col] !== 6) return;
@@ -2234,9 +2275,12 @@ function enterRoom(pp) {
   RS.shots=[]; RS.arcs=[]; trail=[];
   if(RS.roomMap)({G,LW,coinsL,enemies,items,bolts,pipes,flagX}=RS.roomMap);
   else genRoom();
-  inRoom = true; P1.x = 24; P1.y = GROUND * T - P1.h; P1.vx = P1.vy = 0; P1.inv = .5; cam = 0;
-  showRoomPuzzle(); ui();
-  showMsg(RS.roomPuzzle.claimed?'開いた宝箱で ▼ を押してみよう':'秘密の部屋！ 光の印を3つ集めよう', 2200);
+  const q=RS.roomPuzzle;
+  if(q.id===5){q.started=false;q.lava=-32}
+  if(q.id===7)restoreRoomBridge(q);
+  inRoom=true;roomStart(P1);trail=[];parts=[];
+  showRoomPuzzle();ui();
+  showMsg(RS.roomPuzzle.name+'　'+roomHint(RS.roomPuzzle),1450);
 }
 function exitRoom(pp) {
   RS.roomMap={G,LW,coinsL,enemies,items,bolts,pipes,flagX};
@@ -2436,12 +2480,12 @@ function forage(p,prevY) {
   }
   if(hit) openBox(hit);
 }
-function packView(zone,count,slots,hint) {
+function packView(zone,count,slots,hint,states=['未回収','回収済']) {
   $('zone').textContent=zone; $('capacity').textContent=count; $('clue').textContent=hint;
   const row=$('slots'); row.textContent='';
   for(const [url,name,dim] of slots) {
     const cell=el('div',dim?'':'slotFound'),img=el('img',dim?'unknown':'');
-    img.src=url;img.alt='';cell.append(img,el('span',null,name),el('small','slotMark',dim?'未回収':'回収済'));row.append(cell);
+    img.src=url;img.alt='';cell.append(img,el('span',null,name),el('small','slotMark',states[dim?0:1]));row.append(cell);
   }
 }
 function showForage() {
@@ -2468,41 +2512,75 @@ function drawStarBoxCue() {
   ctx.restore();
 }
 /* 開いた宝箱の下に続く、面ごとの星の裏道。部屋と本線を別々に保持する。 */
-const NIGHT_HILLS=[[1,2,1],[2,1,3],[1,3,2],[3,2,4],[2,4,1],[3,1,4],[4,2,3],[2,4,4],[4,3,4]];
 const nightCount=()=>MAP.filter(n=>S.owned.includes('night'+n.id)).length;
-function beginNight(){
-  const id=curNode.id, depth=DEPTH[id];
+function enterPocket(width){
   const back={G,LW,coinsL,enemies,items,bolts,pipes};
-  const stars=[];
-  const seconds=21-depth-Math.min(2,S.loop)+(tired()?7:0);
-  RS.night={back,stars,seconds,started:false};
-  LW=32+depth*2;
-  G=Array.from({length:ROWS},()=>new Uint8Array(LW));
-  G[GROUND].fill(1);G[GROUND+1].fill(1);
-  coinsL=[];enemies=[];items=[];bolts=[];pipes=[];
-  NIGHT_HILLS[id].forEach((height,i)=>{
-    const col=7+i*(9+depth);
-    for(let x=1-height;x<height;x++){
-      const h=height-Math.abs(x);
-      for(let y=1;y<=h;y++)G[GROUND-y][col+x]=2;
+  roomFloor(width);roomStart(P1);P1.star=0;trail=[];parts=[];
+  return back;
+}
+function returnPocket(back){
+  ({G,LW,coinsL,enemies,items,bolts,pipes}=back);
+  roomStart(P1,RS.roomPuzzle.chestX-P1.w/2);trail=[];parts=[];
+}
+function beginGold(){
+  RS.roomPuzzle.gold=false;
+  RS.goldRun={back:enterPocket(24),left:10,started:false};
+  for(let c=3;c<=21;c++)for(const row of c%2?[5,7]:[6,7])coinsL.push({x:c*T+8,y:row*T+8,got:false});
+  goldPack();ui();showMsg('黄金の秘密部屋！ 10秒で金のビットを集めよう',1400);
+}
+function goldPack(){
+  const count=coinsL.filter(k=>k.got).length;
+  packView('黄金の秘密部屋','◆ '+count+' / '+coinsL.length,[10,20,30].map(i=>[ICURL.bit,'◆ '+i,count<i]),'▼ で宝箱に戻る');
+}
+function leaveGold(){
+  const n=coinsL.filter(k=>k.got).length;
+  returnPocket(RS.goldRun.back);RS.goldRun=null;
+  showRoomPuzzle();ui();showMsg('金のビット ◆'+n+'！ 次は宝箱で▼',1600);
+}
+function tickGold(p,dt){
+  const g=RS.goldRun;
+  if(keys.l||keys.r||!p.onGround)g.started=true;
+  if(g.started)g.left-=dt;
+  if(g.left<=0||coinsL.every(k=>k.got))leaveGold();
+}
+const NIGHT_ROUTES=['流星の丘','逆さの月','星のトンネル','双子の空','ゆれる彗星'];
+function beginNight(){
+  const id=curNode.id,depth=DEPTH[id],style=(S.loop+id)%NIGHT_ROUTES.length;
+  const r=rng((S.loop+1)*104729+id*2383),reverse=style===1;
+  const seconds=21-depth-Math.min(2,S.loop)+(tired()?7:0)+(style===3?6:0);
+  const stars=[],back=enterPocket(32+depth*2);
+  RS.night={back,stars,seconds,started:false,style,elapsed:0};
+  const cols=[5+Math.floor(r()*3),Math.floor(LW/2)+Math.floor(r()*3)-1,LW-7+Math.floor(r()*2)];
+  cols.forEach((col,i)=>{
+    let height=1+Math.floor(r()*(2+Math.min(2,depth)));
+    if(style===2&&i!==1){
+      G[5].fill(2,col-2,col+3);height=0;
     }
-    stars.push({x:col*T+8,y:(GROUND-height)*T-9,got:false});
+    if(style===4)height=0;
+    for(let x=1-height;x<height;x++)for(let y=1;y<=height-Math.abs(x);y++)G[GROUND-y][col+x]=2;
+    const y=(GROUND-height)*T-9;
+    stars.push({x:col*T+8,y,base:y,got:false});
   });
-  // 星の最後の一つを取り逃しても、反対側から階段で戻れる。
-  Object.assign(P1,{x:24,y:GROUND*T-P1.h,vx:0,vy:0,onGround:true,air2:false,star:0,inv:0});
-  cam=0;trail=[];parts=[];
-  nightPack();ui();showMsg('星の裏道　'+seconds+'秒で星を3つ！',1300);
+  if(style===4)moveComets(RS.night);
+  if(reverse){stars.reverse();roomStart(P1,(LW-2)*T);P1.face=-1}
+  if(style===3){
+    const c=cols[1];P1.x=c*T+8-P1.w/2;P1.y=stars[1].y+9-P1.h;
+    stars[1].x=(c-1)*T+8;stars[1].y+=16;
+    stars.unshift(stars.splice(1,1)[0]);
+  }
+  cam=clamp(P1.x-100,0,LW*T-VW);
+  nightPack();ui();showMsg(NIGHT_ROUTES[style]+'　'+seconds+'秒で星を3つ！',1300);
+}
+function nightHint(){
+  return ['丘の頂上へ →','← 左へ進もう','通路の下と丘の上へ','左右の星を探そう','星が降りてくるよ'][RS.night.style];
 }
 function nightPack(){
   const n=RS.night;
-  packView('星の裏道','星 '+n.stars.filter(a=>a.got).length+'/3',
-    n.stars.map((a,i)=>[ICURL.bit,'星 '+(i+1),!a.got]),'3つ集めると星座が光るよ。地上で▼を押すと戻る');
+  packView(NIGHT_ROUTES[n.style],'星 '+n.stars.filter(a=>a.got).length+'/3',
+    n.stars.map((a,i)=>[ICURL.bit,'星 '+(i+1),!a.got]),nightHint()+'　／　地上で▼ 戻る');
 }
 function leaveNight(won){
-  ({G,LW,coinsL,enemies,items,bolts,pipes}=RS.night.back);
-  RS.night=null;trail=[];parts=[];
-  Object.assign(P1,{x:RS.roomPuzzle.chestX-P1.w/2,y:GROUND*T-P1.h,vx:0,vy:0,onGround:true,air2:false,inv:.6});
-  cam=clamp(P1.x-100,0,LW*T-VW);
+  returnPocket(RS.night.back);RS.night=null;
   let message='宝箱で ▼ を押すと再挑戦できるよ';
   if(won){
     const id='night'+curNode.id;
@@ -2519,10 +2597,12 @@ function leaveNight(won){
   }
   showRoomPuzzle();ui();showMsg(message,2200);
 }
+function moveComets(n){n.stars.forEach((a,i)=>a.y=a.base-23-22*Math.sin(n.elapsed*3.45+i*2))}
 function tickNight(p,dt){
   const n=RS.night;
   if(keys.l||keys.r||!p.onGround)n.started=true;
-  if(n.started)n.seconds-=dt;
+  if(n.started){n.seconds-=dt;n.elapsed+=dt}
+  if(n.style===4)moveComets(n);
   if(n.seconds<=0){leaveNight(false);showMsg('時間切れ！ 宝箱で ▼ を押すと再挑戦',1800);return}
   for(const a of n.stars){
     if(a.got||Math.abs(p.x+p.w/2-a.x)>12||Math.abs(p.y+p.h/2-a.y)>13)continue;
@@ -2550,26 +2630,120 @@ function drawNightHat(x,y,k){
     dot(4,3,2,4,'#fff796');dot(5,2,2,1,'#ffd460');dot(5,7,3,1,'#ffd460');dot(8,6,1,1,'#fff796');
   }
 }
-function showRoomPuzzle() {
-  const puzzle=RS.roomPuzzle;
-  const count=puzzle.marks.filter(mark=>mark.got).length;
-  packView('秘密の部屋','光の印 '+count+'/3',puzzle.marks.map((mark,i)=>[ICURL.bit,'光の印 '+(i+1),!mark.got]),
-    puzzle.claimed?'宝箱で▼ 星の裏道　／　右の土管で▼ 出口':count===3?'右の宝箱が開いた！ 近づいてみよう':'床と高い棚を探そう。出口の土管はいつでも使えるよ。');
+const KOMARU=[0,1].map(step=>mkSpr([
+  '..o....oo....o..','..oyo.ohho.oyo..','..ohyoohhooyho..','...oyyyyyyyyo...',
+  '..oovvvvvvvvoo..','.ovllllvvllllvo.','.ovvvoovvoovvvo.','ovvvffpffpffvvvo',
+  'olvvffpffpffvvlo','ovvrffssssffrvvo','.ovfffffffffavo.','..ovvvaahavvvo..',
+  '...oovvyyvvoo...',step?'..ohhooooooyyo..':'..oyyoooooohho..',
+  step?'..oyyo....ooo...':'...ooo....oyyo..','...oo......oo...'
+],hostPalette));
+const ROOM_ICONS=[ICURL.bit,ICURL.bag,null,null,null,ICURL.flag,null,null,KOMARU[0].toDataURL()];
+const ROOM_STATES=[null,['探そう','発見！'],['探そう','発見！'],['頂上へ','鳴った！'],null,['走ろう','到着！'],['選ぼう','成功！'],['渡ろう','到着！'],['踏もう','命中！']];
+function roomHint(q){
+  if(q.claimed)return q.gold?'宝箱で▼ 黄金の秘密部屋へ':'宝箱で▼ 星の裏道　／　右の土管で▼ 出口';
+  if(q.count>=q.need)return P1.x>q.chestX+10?'← 宝箱へ':'右の宝箱へ →';
+  if(q.id===2&&P1.x>15*T)return '← 下の通路を左へ！';
+  if(q.id===5&&q.started)return '逃げろ！ 残り '+Math.max(0,Math.ceil((q.targets[0].x-q.lava)/(q.speed*(tired()?.74:1))))+'秒';
+  return q.hint;
 }
-function updateRoomPuzzle(p) {
-  const puzzle=RS.roomPuzzle;
-  if(!inRoom||!puzzle||puzzle.claimed)return;
-  const x=p.x+p.w/2, y=p.y+p.h/2;
-  let picked=false;
-  for(const mark of puzzle.marks){
-    if(mark.got||Math.abs(mark.x-x)>9||Math.abs(mark.y-y)>10)continue;
-    mark.got=true; picked=true;
-    ring(mark.x,mark.y,4,13,.4,'#9dfff1',.9);
-    beep(620+puzzle.marks.filter(m=>m.got).length*100,.19,'triangle',.06,1300);
+function showRoomPuzzle(){
+  const q=RS.roomPuzzle;
+  const slots=q.id===0?[2,5,8]:Array.from({length:q.need},(_,i)=>i+1);
+  packView(q.name,q.claimed?'宝箱を発見！':q.label+' '+q.count+'/'+q.need,
+    slots.map(n=>[ROOM_ICONS[q.id]||landmarks[q.id].toDataURL(),q.id===0?'◆ '+n:q.label+(q.need>1?' '+n:''),q.count<n]),
+    q.claimed?'右の土管で▼ 出口':'入口か右の土管で▼を押すと戻れるよ',ROOM_STATES[q.id]||undefined);
+}
+function roomPoint(q,x,y){
+  if(q.count>=q.need)return;
+  q.count++;
+  ring(x,y,4,14,.35,'#9dfff1',.9);
+  beep(620+q.count*66,.17,'triangle',.05,1300);
+  showRoomPuzzle();skillUI();
+}
+function roomStart(p,x=24){
+  Object.assign(p,{x,y:GROUND*T-p.h,vx:0,vy:0,onGround:true,air2:false,coyote:.1,jumping:false,inv:.35});
+  cam=clamp(x-100,0,LW*T-VW);
+}
+function warpDoor(p,q){
+  if(q.id!==6||q.count)return false;
+  const i=q.targets.findIndex(a=>Math.abs(a.x-p.x-p.w/2)<15);
+  if(i<0)return false;
+  const a=q.targets[i];
+  if(a.got)return true;
+  a.got=true;
+  if(i===q.lucky){
+    roomPoint(q,a.x,a.y);roomStart(p,q.chestX-p.w/2);
+  }else{
+    roomStart(p);showMsg('入口に戻った！ 別の扉へ',950);
   }
-  if(picked)showRoomPuzzle();
-  if(!puzzle.marks.every(mark=>mark.got)||Math.abs(puzzle.chestX-x)>13||Math.abs(120-y)>14)return;
-  puzzle.claimed=true;
+  return true;
+}
+function restoreRoomBridge(q){
+  for(const tile of q.tiles){tile.timer=0;G[6][tile.c]=8}
+}
+function updateRoomPuzzle(p,dt,prevY){
+  const q=RS.roomPuzzle;
+  if(!q||q.claimed)return;
+  const x=p.x+p.w/2,y=p.y+p.h/2,feet=p.y+p.h;
+  if(q.count<q.need)switch(q.id){
+    case 2:case 3:
+      for(const a of q.targets)if(!a.got&&Math.abs(x-a.x)<12&&Math.abs(y-a.y)<14){
+        a.got=true;roomPoint(q,a.x,a.y);
+      }
+      break;
+    case 4:
+      for(const a of q.targets){
+        if(a.got)continue;
+        if(Math.abs(x-a.x)>14){a.lift=0;continue}
+        if(p.onGround||a.lift){
+          a.lift=(a.lift||0)+dt;
+          p.y=Math.max(a.y-p.h/2,GROUND*T-p.h-a.lift*66);
+          p.vy=0;p.onGround=false;p.coyote=.1;
+          if(p.y+p.h/2<=a.y+4){
+            a.got=true;roomPoint(q,a.x,a.y);burst(a.x,a.y,'#a8faff',12);
+          }
+        }
+      }
+      break;
+    case 5:
+      if(keys.r||keys.l||!p.onGround)q.started=true;
+      if(!q.started)break;
+      q.lava+=dt*q.speed*(tired()?.74:1);
+      if(q.lava>=p.x){
+        q.started=false;q.lava=-32;roomStart(p);showMsg('もう一度！ 右へ走ろう',800);
+      }else if(x>=q.targets[0].x)roomPoint(q,x,y);
+      break;
+    case 7:
+      for(const tile of q.tiles){
+        if(!tile.timer&&p.onGround&&feet===6*T&&Math.floor(x/T)===tile.c)tile.timer=.46;
+        if(tile.timer>0&&(tile.timer-=dt)<=0){G[6][tile.c]=0;burst(tile.c*T+8,100,'#c5a47a',5)}
+      }
+      if(p.onGround&&feet===6*T&&x>=17*T&&x<19*T){restoreRoomBridge(q);roomPoint(q,x,y)}
+      else if(feet>7*T&&x>6*T&&x<17*T){
+        roomStart(p);restoreRoomBridge(q);
+        showMsg('橋が戻った！ もう一度',850);
+      }
+      break;
+    case 8:{
+      const b=q.rival;
+      b.wait=Math.max(0,b.wait-dt);b.flash=Math.max(0,b.flash-dt);
+      b.x+=b.vx*dt;
+      if(b.x<5*T||b.x>12*T){b.x=clamp(b.x,5*T,12*T);b.vx*=-1}
+      if(Math.abs(x-b.x)<8+p.w/2&&feet>112&&p.y<128){
+        if(p.vy>=0&&prevY+p.h<=114&&!b.flash){
+          p.vy=-174;p.onGround=false;b.flash=.32;
+          roomPoint(q,b.x,112);b.vx=-Math.sign(b.vx)*44;
+          if(q.count===q.need)burst(b.x,112,'#ffdc54',18);
+        }else if(!b.wait&&!b.flash){
+          p.vx=x<b.x?-119:119;p.vy=-95;b.wait=.7;
+          beep(190,.12,'square',.04,92);
+        }
+      }
+      break;
+    }
+  }
+  if(q.count<q.need||Math.abs(q.chestX-x)>13||Math.abs(120-y)>14)return;
+  q.claimed=true;
   const memory=rememberGrowth('discoveries',curNode.id);
   const trophy='roomMark'+curNode.id;
   const first=!S.owned.includes(trophy);
@@ -2582,29 +2756,80 @@ function updateRoomPuzzle(p) {
     }else showMsg('秘密の部屋を発見！ ◆+8',1650);
     save();cloudSave();
   }else{
-    showMsg('光の印を全部集めた！',1300);
+    showMsg('宝箱を開けた！',1100);
     if (memory) { save(); cloudSave(); }
   }
-  burst(puzzle.chestX,115,'#ffe378',12);
+  if(q.gold)showMsg('金色の宝箱！ ▼ で黄金の秘密部屋へ',2200);
+  burst(q.chestX,115,'#ffe378',12);
   showRoomPuzzle();
 }
-function drawRoomPuzzle() {
-  const puzzle=RS.roomPuzzle;
-  if(!inRoom||!puzzle)return;
-  for(const mark of puzzle.marks){
-    if(mark.got)continue;
-    const x=mark.x-cam,y=mark.y+Math.sin(t*5)*2;
-    rect(x-5,y-3,11,7,'#254963');rect(x-3,y-5,7,11,'#254963');
-    rect(x-2,y-3,5,7,'#8af5e3');rect(x-3,y-2,7,5,'#8af5e3');
-    rect(x-1,y-2,2,3,'#f3fff6');
+function drawRoomPuzzle(){
+  const q=RS.roomPuzzle;
+  if(!inRoom||!q||RS.goldRun)return;
+  const open=q.count>=q.need;
+  if(cam<42){rect(14-cam,112,16,16,'#17132a');for(let j=0;j<4;j++)rect(18-cam+j,117+j*2,8-j*2,2,'#fff')}
+  const shine=(x,y,color)=>{rect(x-4,y,9,1,color);rect(x,y-4,1,9,color);rect(x-1,y-1,3,3,'#fff')};
+  if(!open&&q.id===5){
+    const edge=q.lava-cam;
+    if(edge>-8){
+      rect(0,0,Math.max(0,edge),128,'#bb2725');
+      for(let j=0;j<16;j++){
+        const x=edge+Math.sin(t*8+j)*3;
+        rect(x-7,j*8,10,8,'#ff6823');rect(x,j*8,3,7,'#ffdfa0');
+      }
+    }
   }
-  const x=puzzle.chestX-cam, open=puzzle.marks.every(mark=>mark.got);
-  if(puzzle.claimed){
+  if(!open&&q.id===3){
+    for(let i=0;i<3;i++)rect(13*T+15-cam+i*3,36-i*3,2,5,'#fffa98');
+  }
+  if(!open&&q.id===2){
+    const x=17*T-cam;
+    for(let i=0;i<4;i++)rect(x-6+i*2,83+i*2,13-4*i,2,'#7dffff');
+    for(let i=0;i<4;i++)rect(x-4+i*2,114-i*2,2,3+4*i,'#7dffff');
+  }
+  if(!open&&q.rival){
+    const b=q.rival,x=b.x-cam;
+    if(!b.flash||Math.floor(t*16)%2)drawImg(KOMARU[Math.floor(t*7)%2],x-12,104,1.5,b.vx>0);
+    for(let j=0;j<2;j++)rect(x-6+j*7,99,5,4,j<2-q.count?'#ffda5b':'#574570');
+  }
+  if(!open)for(const [j,a] of q.targets.entries()){
+    const x=a.x-cam,y=a.y;
+    if(q.id===6){
+      const col=a.got?'#655471':['#ff8187','#54e8f2','#c196ff'][j];
+      rect(x-13,92,26,36,col);rect(x-10,95,20,33,'#191e48');
+      if(a.got){for(let i=-6;i<=6;i++){rect(x+i,111+i,2,2,col);rect(x+i,111-i,2,2,col)}}
+      else {for(let k=0;k<4;k++)rect(x-4+k,105+k*2,8-k*2,2,col);rect(x-6,121,12,2,col)}
+      continue;
+    }
+    if(a.got)continue;
+    if(q.id===1){
+      rect(x-6,y-3,8,5,'#70dc69');rect(x,y-6,5,6,'#c0ff69');rect(x-1,y,2,5,'#8ce755');
+      if(Math.sin(t*5)>0)shine(x+6,y-7,'#ffef75');
+    }else if(q.id===2){
+      rect(x-8,y-4,8,9,'#5af6ff');rect(x-6,y-2,4,5,'#174386');
+      rect(x,y-1,9,3,'#9efbff');rect(x+6,y,2,5,'#9efbff');
+    }else if(q.id===3){
+      rect(x-4,y-6,9,10,'#ffb040');rect(x-7,y+3,15,3,'#ffdc64');rect(x-1,y+6,3,2,'#fff');
+      rect(x-2,y-8,5,3,'#ffef98');rect(x-3,y-4,2,5,'#fff');
+    }else if(q.id===4){
+      const h=121-(a.lift||0)*66;
+      ctx.beginPath();ctx.arc(x,h,10,0,Math.PI*2);ctx.strokeStyle='#86faff';ctx.lineWidth=2;ctx.stroke();
+      rect(x-6,h-6,4,3,'#fff');rect(x-5,y-4,11,9,'#d2baff');rect(x-4,y-5,9,11,'#f2e1ff');
+      shine(x-2,y-2,'#fff');
+    }else if(q.id===5){
+      rect(x,94,2,34,'#fff');rect(x+2,94,13,10,'#ff5361');rect(x+5,97,5,4,'#fff');
+    }else if(q.id===7){
+      rect(x-5,y-6,11,14,'#bb8654');rect(x-4,y-5,9,11,'#ffe8a2');rect(x-2,y-1,5,3,'#9f5c30');
+    }
+  }
+  const x=q.chestX-cam;
+  if(q.gold)for(let i=0;i<3;i++)shine(x+Math.sin(t*2+i*2)*12,101+Math.cos(t*3+i*2)*6,'#ffdc4b');
+  if(q.claimed){
     const y=98+Math.sin(t*5)*2;
     rect(x-4,y,9,2,'#fff893');rect(x-2,y+2,5,2,'#ffe464');rect(x,y+4,1,2,'#ffe464');
   }
-  rect(x-8,117,17,11,'#231934');rect(x-7,118,15,9,puzzle.claimed?'#465064':open?'#f3b650':'#78604b');
-  rect(x-6,113,13,5,puzzle.claimed?'#465064':open?'#fff2a1':'#78604b');
+  rect(x-8,117,17,11,'#231934');rect(x-7,118,15,9,q.gold?'#f4a916':q.claimed?'#465064':open?'#f3b650':'#78604b');
+  rect(x-6,113,13,5,q.gold?'#ffff8b':q.claimed?'#465064':open?'#fff2a1':'#78604b');
   rect(x-1,119,3,4,open?'#fff2a1':'#302642');
 }
 function drawHarvest() {
@@ -3042,8 +3267,9 @@ function ui() {
   setLb('aSleep', S.sleeping ? '起きる' : '寝る');
   setLb('aGo', S.form === 0 ? 'まだ 無理' : 'いくぞ！');
   if(mode==="run") skillUI();
-  const nn = curNode && (mode === 'run' || mode === 'goal') ? (inRoom ? (RS.night?'星の裏道':'ボーナス部屋') : stageNo(curNode.id) + ' ' + curNode.nm) : '';
-  $('hcoin').textContent = nn + '  ⏱' + Math.ceil(tleft) + '  ◆' + Math.floor(S.coins) + (P1 && P1.star > 0 ? ' ⭐' + Math.ceil(P1.star) : '');
+  const nn = curNode && (mode === 'run' || mode === 'goal') ? (inRoom ? (RS.goldRun?'黄金の秘密部屋':RS.night?'星の裏道':RS.roomPuzzle.name) : stageNo(curNode.id) + ' ' + curNode.nm) : '';
+  const clock=inRoom?(RS.goldRun?.left??RS.night?.seconds??tleft):tleft;
+  $('hcoin').textContent = nn + '  ⏱' + Math.ceil(clock) + '  ◆' + Math.floor(S.coins) + (P1 && P1.star > 0 ? ' ⭐' + Math.ceil(P1.star) : '');
 }
 
 /* ====================== 進化 ====================== */
@@ -3191,6 +3417,10 @@ function moveY(p, dy) {
   }
 }
 function bump(r, c, hidden) {
+  if(inRoom&&hidden&&RS.roomPuzzle.id===1){
+    const q=RS.roomPuzzle,a=q.targets.find(u=>u.x===c*T+8&&!u.got);
+    if(a){G[r][c]=4;a.got=true;roomPoint(q,a.x,a.y);burst(a.x,a.y,'#ffe784',14);return}
+  }
   G[r][c] = 4; beep(500, .12, 'square', .06, 300);
   const x = c * T + 4, y = r * T - 8, fz = !inRoom && forced[r + ',' + c];
   if (!hidden && !fz && Math.random() < .4) { S.coins += 2; addExp(1); burst(x + 4, y, '#5cf2ff', 8); showMsg('ビット +2', 700); }
@@ -3246,9 +3476,9 @@ function skillUI() {
     RS.helper?(RS.helper.ready?'リントの盾 1回':'リント同行中'):'';
   $('runTrack').hidden=inRoom;
   $('runTrack').value=clamp(Math.round(100*(P1.x+P1.w/2)/poleX()),0,100);
-  const status=RS.night?'星の裏道　残り '+Math.ceil(RS.night.seconds)+'秒':inRoom?'秘密の部屋':'中間旗 '+active+' / '+RS.flags.length;
+  const status=RS.goldRun?'残り '+Math.ceil(RS.goldRun.left)+'秒':RS.night?'星の裏道　残り '+Math.ceil(RS.night.seconds)+'秒':inRoom?RS.roomPuzzle.name:'中間旗 '+active+' / '+RS.flags.length;
   const ability=inRoom?'技はお休み':!charged?'技を使い切った':!kind?(orbs?'色つき？で技を借りよう':'技なし'):(kind+'の技'+(boosted()?'＋':'')+' 残り'+RS.ammo+'回');
-  const tip=RS.night?'星を3つ集めよう。地上で ▼ を押すと戻る':inRoom?(RS.roomPuzzle.claimed?'宝箱で ▼ 星の裏道へ　右の土管で ▼ 出口へ':'光の印を3つで宝箱が開くよ。出口の土管で ▼'):RS.lintDetour&&RS.lintDetourOpen&&!S.owned.includes('lintPin')?'リントの光る足場で、上のバッジへ':RUN_TIPS[curNode.id];
+  const tip=RS.goldRun?'金のビットを集めよう！ ▼で戻る':RS.night?nightHint()+'　▼で戻る':inRoom?roomHint(RS.roomPuzzle):RS.lintDetour&&RS.lintDetourOpen&&!S.owned.includes('lintPin')?'リントの光る足場で、上のバッジへ':RUN_TIPS[curNode.id];
   setRunLabel('stageInfo',status);
   setRunLabel('stageSkill',ability);
   setRunLabel('stageAssist',helper);
@@ -3723,7 +3953,7 @@ function updateRun(dt) {
   S.hunger = Math.max(0, S.hunger - .12 * dt); S.energy = Math.max(Math.min(S.energy, 1), S.energy - .02 * dt);
   if (!inRoom && curNode.th==="ruins") updateBridges(p,dt);
   if (!inRoom && updateRoute(p)) return;
-  if(RS.night)tickNight(p,dt);else if (inRoom) updateRoomPuzzle(p); else forage(p,prevY);
+  if(RS.goldRun)tickGold(p,dt);else if(RS.night)tickNight(p,dt);else if (inRoom) updateRoomPuzzle(p,dt,prevY); else forage(p,prevY);
   joinLintAtBoss(p);
   updateLintDetour(p);
   tickVolcanoVent(p,dt);
@@ -3738,7 +3968,12 @@ function updateRun(dt) {
       const x=k.x-dx*dt*6, y=k.y-dy*dt*6;
       if (coinSpace(x,y)) { k.x=x; k.y=y; }
     }
-    if (Math.abs(dx) < rad && Math.abs(dy) < Math.max(rad, 10)) { k.got = true; S.coins++; addExp(1); increaseStat('spd',.15); mprog('coin'); beep(1000, .08, 'square', .04, 1400); burst(k.x, k.y, '#5cf2ff', 4); }
+    if (Math.abs(dx) < rad && Math.abs(dy) < Math.max(rad, 10)) { k.got = true; S.coins++;
+      if(RS.goldRun)goldPack();
+      else {
+        if(inRoom&&RS.roomPuzzle.id===0)roomPoint(RS.roomPuzzle,k.x,k.y);
+        addExp(1);increaseStat('spd',.15);
+      } mprog('coin'); beep(1000, .08, 'square', .04, 1400); burst(k.x, k.y, '#5cf2ff', 4); }
   }
   /* アイテム */
   for (let i = items.length - 1; i >= 0; i--) {
@@ -4126,7 +4361,7 @@ function drawRun(dt) {
       rect(x+2,y+7,12,3,'#91b3ff');rect(x+5,y+10,6,2,'#7793ec');
       rect(x+4,y-2,7,2,'#fff');rect(x+2,y+4,4,2,'white');
     } else if (v === 8) {
-      const h=RS.pits.find(q=>q.left<=c && q.right>c);
+      const h=inRoom?RS.roomPuzzle.tiles.find(q=>q.c===c):RS.pits.find(q=>q.left<=c && q.right>c);
       const dy=h.timer>0?Math.round(Math.sin(t*55)*2):0;
       rect(x,y+dy,15,10,h.timer?'#f37944':'#bd9153');rect(x,y+dy,15,2,'#fee080');
       for(let j=0;j<5;j++) rect(x+6+(j%2)*2,y+2*j+dy,3,2,'#483530');
@@ -4156,7 +4391,7 @@ function drawRun(dt) {
   }
   for (const pp of pipes) { const bx = pp.c * T - cam + 16, by = pp.r * T - 8 - Math.abs(Math.sin(t * 4)) * 3; if (bx > -20 && bx < VW + 20) { rect(bx - 3, by, 6, 2, '#fff'); rect(bx - 2, by + 2, 4, 2, '#fff'); rect(bx - 1, by + 4, 2, 2, '#fff'); } }
   if (!inRoom) { drawRoute(); drawGoal(); }
-  for (const k of coinsL) { if (k.got) continue; const w = Math.abs(Math.sin(t * 6 + k.x)) * 5 + 1, x = k.x - cam; if (x < -10 || x > VW + 10) continue; rect(x - w / 2, k.y - 5, w, 10, '#5cf2ff'); rect(x - w / 2, k.y - 5, w, 2, '#fff'); }
+  for (const k of coinsL) { if (k.got) continue; const w = Math.abs(Math.sin(t * 6 + k.x)) * 5 + 1, x = k.x - cam; if (x < -10 || x > VW + 10) continue; rect(x - w / 2, k.y - 5, w, 10, RS.goldRun?'#ffce37':'#5cf2ff'); rect(x - w / 2, k.y - 5, w, 2, '#fff'); }
   for (const e of enemies) if (e.alive) drawEnemy(e, cam);
   drawStarRush();
   for (const b of bolts) drawBolt(b);
@@ -4175,7 +4410,7 @@ function drawRun(dt) {
   }
   if (!P1.hidden && (P1.inv <= 0 || Math.floor(t * 12) % 2 === 0 || P1.inv > 1.1)) drawPlayer();
   drawParts(dt, cam);
-  if (!inRoom && curNode.th==='cave' && mode==='run') {
+  if (curNode.th==='cave' && mode==='run'&&!RS.night&&!RS.goldRun) {
     const x=P1.x+P1.w/2-cam, y=P1.y+P1.h/2;
     const light=ctx.createRadialGradient(x,y,48,x,y,112);
     light.addColorStop(0,'rgba(6,4,22,0)'); light.addColorStop(1,'#060416');
@@ -4185,6 +4420,14 @@ function drawRun(dt) {
   if (RS.fade>0) alpha(RS.fade/.32,()=>rect(0,0,VW,VH,"#06061c"));
 }
 function digitalBG(th) {
+  if(RS.goldRun&&inRoom){
+    for(let i=0;i<8;i++)rect(0,i*16,VW,16,['#301832','#52223b','#753040','#99452a','#af5f25','#ce7e2a','#e69f39','#ffcf52'][i]);
+    for(let i=0;i<32;i++){
+      const x=((i*59-cam*.4)%272+272)%272,y=(i*23+t*13)%116;
+      rect(x,y,2,2,'#fff2aa');if(i%4===0){rect(x-2,y,6,1,'#fff');rect(x,y-2,1,6,'#fff')}
+    }
+    return;
+  }
   if(RS.night){
     for(let i=0;i<8;i++)rect(0,i*16,VW,16,['#0b0c32','#151246','#211950','#312065','#512987','#78409b','#ba6298','#f69191'][i]);
     const moon=204-cam*.15;
@@ -4196,6 +4439,16 @@ function digitalBG(th) {
       rect(x,y,1,1,'#fff');if(i%6===0){rect(x-2,y,5,1,'#ebb9ff');rect(x,y-2,1,5,'#fff')}
     }
     for(let i=0;i<12;i++)drawImg(landmarks[curNode.id],i*48-cam*.4,91+Math.sin(i*4)*9,4);
+    return;
+  }
+  if (inRoom){
+    const [sky,base]=[ ['#153259','#6ab768'],['#082f36','#287356'],['#120d2a','#67427e'],['#235695','#eea5aa'],['#06143e','#0b87a2'],['#240c2c','#af3828'],['#1b1241','#763691'],['#2c2440','#88714f'],['#170c32','#673155'] ][curNode.id];
+    const g=ctx.createLinearGradient(0,0,0,128);g.addColorStop(0,sky);g.addColorStop(1,base);rect(0,0,VW,128,g);
+    alpha(.34,()=>{for(let i=0;i<8;i++)drawImg(landmarks[curNode.id],i*56-cam*.35,76+Math.sin(i*9)*12,5)});
+    for(let i=0;i<28;i++){
+      const x=((i*79-cam*.28)%270+270)%270,y=(128+i*i*37+i*3-t*4%128)%128;
+      rect(x,y,2,2,'#fffbcc');
+    }
     return;
   }
   if (!inRoom) {
