@@ -245,7 +245,7 @@ body.paneling:has(.growthPanel) #wrap{flex:none}
 #foeHint{font:bold 12px/1.45 system-ui;min-height:55px;flex:none}
 #ppB:has(#foeGrid){display:flex;flex-direction:column;overflow:hidden}
 #foeGrid{overflow-y:auto;grid-auto-rows:max-content}
-@media(max-height:680px){body.paneling:has(#foeGrid) #cv{width:auto;height:25dvh;margin:auto}}
+@media(max-height:680px){body.paneling:has(#foeGrid,#foodTabs) #cv{width:auto;height:25dvh;margin:auto}}
 #towerStory{background:#231b46;color:#fff1be;border:3px double #dca856;font:bold 13px/1.5 system-ui}
 #towerStory summary{cursor:pointer;padding:5px 9px;line-height:32px}
 #towerFace{width:32px;vertical-align:middle;margin-right:8px;image-rendering:pixelated}
@@ -595,7 +595,7 @@ const SAVE_PREVIOUS = KEY+'.previous';
 const SAVE_MANUAL = KEY+'.manual';
 const newGrowth = () => ({home:0,adventure:0,homeDay:'',adventureDay:'',meals:[],worlds:[],discoveries:[]});
 const GROWTH_MEMORIES = ['meals','worlds','discoveries'];
-const mkDef = () => ({ soundLevel: 2, homeSong: 0, coins: 10, exp: 0, form: 0, str: 1, spd: 1, int: 1, hunger: 80, energy: 80, joy: 70, care: 70, clears: 0, loop: 0, at: -1, vis: [], dex: [0], sleeping: false, t: 0,
+const mkDef = () => ({ adultOrigin:0, trailTaste:0, soundLevel: 2, homeSong: 0, coins: 10, exp: 0, form: 0, str: 1, spd: 1, int: 1, hunger: 80, energy: 80, joy: 70, care: 70, clears: 0, loop: 0, at: -1, vis: [], dex: [0], sleeping: false, t: 0,
   ver: 5, tutorial:'new', family:0, paint:{}, pantry:{}, found:[], recipes:[], trails:[], table:{}, supplies: {}, owned: [], outfit: [], retry: null, day0: '', lastDay: '', streak: 0, stamps: [], dexp: 0, mis: { d: '', p: {}, done: {}, all: false }, inv: {}, ach: [], kills: 0, noHit: 0, secret: 0, bossWin: 0, ultDay: 0, growth: newGrowth(), pendingEvo: null, saveGeneration: 0, restoredAt:0, generationId:'', generationBossStart:0, ancestors:[] });
 const isRecord = value => !!value && typeof value==='object' && !Array.isArray(value);
 function saveDate(value) {
@@ -634,6 +634,8 @@ function decodeSave(raw) {
     if (typeof fallback==='boolean' && typeof value==='boolean') state[key]=value;
   }
   state.soundLevel=isIndex(data.soundLevel,4)?data.soundLevel:2;
+  state.adultOrigin=validOrigin(data.form,data.adultOrigin);
+  state.trailTaste=isIndex(data.trailTaste,7)?data.trailTaste:0;
   state.homeSong=isIndex(data.homeSong,10)?data.homeSong:0;
   const list=(key,test)=>Array.isArray(data[key]) ? [...new Set(data[key].filter(test))] : state[key];
   for (const key of ['vis','recipes','trails']) state[key]=list(key,v=>isIndex(v,MAP.length));
@@ -714,6 +716,8 @@ function mergeSave(a, b) {
   const r = Object.assign(mkDef(), a), u = (x, y) => [...new Set([...(x || []), ...(y || [])])];
   // 進化の保留と育て方は、現在の形態を選んだ側の記録にそろえる。
   r.soundLevel=isIndex(a.soundLevel,4)?a.soundLevel:2;
+  r.adultOrigin=validOrigin(a.form,a.adultOrigin);
+  r.trailTaste=isIndex(a.trailTaste,7)?a.trailTaste:0;
   r.homeSong=isIndex(a.homeSong,10)?a.homeSong:0;
   r.growth = {...newGrowth(),...a.growth};
   for (const kind of GROWTH_MEMORIES) {
@@ -984,6 +988,7 @@ $('musicBook').onclick=()=>{
 function sceneSong(){
  if(pageAway||document.hidden||S.soundLevel<2)return '';
  if(mode==='run'){
+   if(RS.way)return 'room/'+[5,7,3,6,4,8][RS.way.id];
    if(RS.goldRun)return 'gold/6';
    if(RS.night)return 'night/'+[3,1,4,0,6][RS.night.style];
    if(inRoom)return 'room/'+curNode.id;
@@ -1315,7 +1320,7 @@ function passOnGeneration() {
     generationBossStart:S.bossWin,
     form:fresh.form,exp:fresh.exp,str:fresh.str,spd:fresh.spd,int:fresh.int,
     hunger:fresh.hunger,energy:fresh.energy,joy:fresh.joy,care:fresh.care,
-    sleeping:false,growth:newGrowth(),pendingEvo:null,retry:null
+    sleeping:false,adultOrigin:0,trailTaste:0,growth:newGrowth(),pendingEvo:null,retry:null
   };
   if (!commitLocalSave(next,'lineage')) return false;
   S=next; fixDex(); clearArtCache(); cloudSave();
@@ -2450,6 +2455,8 @@ function drawPlayer() {
 /* パイプに入る（▼） */
 function pressDown() {
   if (mode !== 'run') return; const p = P1; if (!p.onGround) return;
+  if(RS.way){wayDown();return}
+  if(atWayGate()){enterWay();return}
   if(inRoom&&RS.goldRun){leaveGold();return}
   if(inRoom&&RS.night){leaveNight(false);return}
   if(inRoom&&warpDoor(p,RS.roomPuzzle))return;
@@ -2463,6 +2470,135 @@ function pressDown() {
   if (pp.kind === 'exit') exitRoom(pp);
   else enterRoom(pp);
 }
+// 通常の土管・星の裏道から独立した、姿に応じて開く入口。
+function atWayGate(){
+  return mode==='run'&&!inRoom&&!RS.wayDone&&wayId()>=0&&P1.x<44&&P1.onGround&&P1.y+P1.h>=127&&!guiding();
+}
+function drawWayGate(){
+  if(wayId()<0||RS.wayDone||cam>48||guiding())return;
+  const x=28-cam,c=ways[wayId()].color;
+  rect(x-13,104,26,24,'#231733');rect(x-10,100,20,5,c);
+  for(const d of [-1,1]){rect(x+10*d-2,104,4,24,c);rect(x+10*d-3,124,6,4,'#fff9c7')}
+  drawImg(foodArt[27+wayId()],x-8,83+Math.sin(t*4)*2,1);
+  for(let j=0;j<4;j++)rect(x-4+j,106+j,9-j*2,1,'#fff');
+}
+function enterWay(){
+  const id=wayId();
+  if(!atWayGate())return;
+  const back={G,LW,coinsL,enemies,items,bolts,pipes,cam,p:{...P1},shots:RS.shots,arcs:RS.arcs};
+  inRoom=true;roomFloor(23);roomStart(P1);P1.star=0;trail=[];parts=[];RS.shots=[];RS.arcs=[];
+  const order=[[1,0,2],[2,0,1],[0,2,1]][(curNode.id+S.loop)%3];
+  const shift=16*((curNode.id+S.loop)%3-1);
+  const points=id===4?[88,136,184]:[72,152+shift,232];
+  const nodes=points.map((x,i)=>({x,y:[88,112,65,117,100-16*i,104][id],lit:false}));
+  if(id===1)for(const a of nodes)G[7][a.x>>4]=2;
+  RS.way={id,back,nodes,order,n:0,left:0,won:false};
+  wayPanel();ui();showMsg(ways[id].hint,1300);
+}
+function leaveWay(){
+  const {back,won,id}=RS.way;
+  ({G,LW,coinsL,enemies,items,bolts,pipes,cam}=back);
+  RS.shots=back.shots;RS.arcs=back.arcs;Object.assign(P1,back.p,{inv:.8});
+  inRoom=false;RS.way=null;trail=[];parts=[];showForage();ui();
+  showMsg(won?ways[id].food+'を食卓に持ち帰った！':'本編へ戻った！',1200);
+}
+function wayTip(){
+  const q=RS.way;
+  if(q.won)return '食材を入手！ ▼で本編に戻る';
+  if(q.n===3)return '右の光る？を下から叩こう →';
+  if(q.id===5)return '星の下で▼　'+q.order.map((i,k)=>k<q.n?'✓':i+1).join(' → ');
+  if(q.id===3&&q.n)return '右へ走ろう！ あと '+q.left.toFixed(1)+'秒';
+  return ways[q.id].hint;
+}
+function wayPanel(){
+  const q=RS.way,w=ways[q.id];
+  packView(w.name,q.won?w.food+' ×1':w.task+' '+q.n+'/3',q.nodes.map((a,i)=>[foodURL[27+q.id],String(i+1),!a.lit]),
+    q.won?'▼で本編に戻る':'左の入口で▼を押すと本編に戻れるよ',['未達成','達成']);
+}
+function lightWay(a){
+  const q=RS.way;
+  a.lit=true;q.n++;
+  burst(a.x,a.y,ways[q.id].color,12);beep(440+130*q.n,.18,'triangle',.06,1300);
+  if(q.id===1)G[7][a.x>>4]=0;
+  if(q.id===4)G[8-q.n].fill(7,(a.x>>4)-1,(a.x>>4)+2);
+  wayPanel();skillUI();
+}
+function wayDown(){
+  const q=RS.way,x=P1.x+P1.w/2;
+  if(q.won||x<46){leaveWay();return}
+  if(q.id!==5||q.n===3)return;
+  const i=q.nodes.findIndex(a=>Math.abs(a.x-x)<17);
+  if(i===q.order[q.n])lightWay(q.nodes[i]);
+  else if(i>=0)showMsg('次は '+(q.order[q.n]+1)+' 番の星だよ',750);
+}
+function tickWay(p,prevY,dt){
+  const q=RS.way,x=p.x+p.w/2,y=p.y+p.h/2;
+  if(q.won)return;
+  if(q.n===3){
+    if(Math.abs(x-312)<14&&prevY>=96&&p.y<96){
+      const id=27+q.id,key='way'+q.id;
+      q.won=RS.wayDone=true;S.pantry[id]=stock(id)+1;
+      if(!S.owned.includes(key))S.owned.push(key);
+      save();cloudSave();wayPanel();ui();burst(312,88,ways[q.id].color,22);
+      beep(680,.3,'triangle',.06,1480);showMsg(foodName(id)+' ×1　▼で戻る',1800);
+    }
+    return;
+  }
+  if(q.id===3&&q.n&&(q.left-=dt)<=0){
+    q.n=0;for(const a of q.nodes)a.lit=false;
+    wayPanel();showMsg('左の輪からもう一度！',1100);
+  }
+  for(const [i,a] of q.nodes.entries()){
+    if(a.lit||Math.abs(a.x-x)>14)continue;
+    if(q.id===0&&prevY>=96&&p.y<96)lightWay(a);
+    if(q.id===1&&p.onGround&&p.y+p.h===112&&prevY+p.h<=112)lightWay(a);
+    if(q.id===2&&Math.abs(y-a.y)<11)lightWay(a);
+    if(q.id===3&&q.n===i&&p.onGround){
+      if(!i)q.left=3.2;
+      lightWay(a);
+    }
+    if(q.id===4&&i===q.n&&Math.abs(y-a.y)<11&&p.y+p.h<=a.y+12)lightWay(a);
+  }
+}
+function drawWay(){
+  const q=RS.way,c=ways[q.id].color;
+  rect(9-cam,96,23,32,c);rect(12-cam,99,17,29,'#211532');
+  ctx.save();ctx.textAlign='center';ctx.font='bold 10px monospace';ctx.fillStyle='#fff';ctx.fillText('▼',21-cam,110);
+  q.nodes.forEach((a,i)=>{
+    const x=Math.round(a.x-cam),y=a.y;
+    if(a.lit){
+      if(q.id===0){rect(x-4,y,8,9,'#fa6526');rect(x-2,y-3,4,9,'#fff781')}
+      if(q.id===4){rect(x-24,y+12,48,3,c);rect(x-20,y+12,14,1,'white')}
+      ctx.fillStyle='#8dffba';ctx.fillText('✓',x,y-9);return;
+    }
+    if(q.id===0){
+      rect(x-6,y-5,12,13,'#642f43');rect(x-4,y-3,8,8,c);rect(x-2,y-7,4,4,'#fff3ad');
+    }else if(q.id===1){
+      rect(x-8,y,16,16,'#9b5538');rect(x-8,y,16,3,c);
+      for(let k=0;k<6;k++)rect(x+[0,-2,0,2,0,2][k],y+k*2,3,3,'#2e1431');
+    }else if(q.id===2){
+      for(let d of [-1,1])for(let j=0;j<4;j++)rect(x+d*(3+j*2)-2,y-j*2,4,8-j,c);
+      rect(x-2,y,4,7,'white');
+    }else if(q.id===3){
+      for(let k=0;k<20;k++)rect(x+Math.sin(k*.314)*7,y+Math.cos(k*.314)*10,3,3,c);
+    }else if(q.id===4){
+      rect(x-5,y-4,10,9,c);rect(x-3,y-7,6,14,c);rect(x-2,y-3,3,3,'#fff');
+      rect(x-22,126,44,2,c);
+    }else{
+      rect(x-9,y-2,18,5,c);rect(x-2,y-8,5,17,c);rect(x-6,y-6,12,13,'#401866');
+      ctx.fillStyle='white';ctx.fillText(i+1,x,y+4);
+    }
+  });
+  const x=312-cam;
+  if(q.won)drawImg(foodArt[27+q.id],x-16,65,2);
+  else{
+    rect(x-9,79,18,18,'#241931');rect(x-8,80,16,16,q.n===3?c:'#807390');
+    rect(x-6,82,12,12,'#341d45');
+    ctx.fillStyle='#fff';ctx.fillText(q.n===3?'?':q.n+'/3',x,92);
+  }
+  ctx.restore();
+}
+
 function enterRoom(pp) {
   stash = { G, LW, coinsL, enemies, items, bolts, pipes, flagX, pp, px: P1.x, py: P1.y };
   RS.shots=[]; RS.arcs=[]; trail=[];
@@ -2515,8 +2651,40 @@ const foodArt=Array.from({length:18},(_,id)=>{
   outline(g);
   return mkSpr(g.map(row=>row.join('')),{r:id>=9?'#ffce4e':harvest[i][3],l:'#69cf56',g:'#287059',y:id>=9?'#fff29c':'#ffb136',e:'#ff8299'});
 });
+// 裏道の食材は27〜32。18〜26は従来の料理。所持数は食材庫、発見は世代共通。
+const ways=[
+ {name:'灯火の小径',food:'灯りトマト',color:'#ff854a',shape:0,task:'火を灯す',hint:'ジャンプで灯りを下から叩こう'},
+ {name:'ひび岩峠',food:'岩ぐり',color:'#ffbf68',shape:6,task:'岩を砕く',hint:'ひび岩の上にジャンプで着地！'},
+ {name:'雲の花園',food:'羽わたの実',color:'#8affcf',shape:3,task:'羽を集める',hint:'ジャンプを空中でもう一度押して羽へ'},
+ {name:'雷の回廊',food:'雷レモン',color:'#ffef54',shape:5,task:'輪をくぐる',hint:'左の輪から右へ一気に走ろう！'},
+ {name:'氷河の泉',food:'氷のしずく',color:'#64ebff',shape:2,task:'泉を凍らす',hint:'水玉に触れて氷の階段を作ろう'},
+ {name:'星読みの庭',food:'星ぶどう',color:'#ed99ff',shape:8,task:'星をつなぐ',hint:'星の下で番号順に▼'}
+];
+function validOrigin(form,from){
+ return form>=11&&form<=14&&Number.isInteger(from)&&from>=5&&from<=10&&
+ (form===14||FORMS[form].line===FORMS[from].line)?from:0;
+}
+function wayId(form=S.form){
+ const from=form===S.form&&validOrigin(form,S.adultOrigin);
+ if(from)return from-5;
+ if(form>=5&&form<=10)return form-5;
+ // 進化元が残っていない完全体、道具で進化した姿にも固有の行き先を用意。
+ return [1,2,4,5,0,3,4,2,0,5][form-11]??-1;
+}
+const tasteLine=i=>[1,2,0][Math.floor(i/2)];
+function tasteHint(i){
+  const first=['力','速さ','賢さ'][tasteLine(i)]+'寄り',adult=(i%2?'食卓':'冒険')+'寄り';
+  return F().lv===1?first:F().lv===2?adult:'幼年期は'+first+'・子供期は'+adult;
+}
+const wayTotal=()=>ways.filter((w,i)=>S.owned.includes('way'+i)).length;
+ways.forEach((w,i)=>{
+ const g=G16();
+ foodShapes[w.shape].split('/').forEach((row,y)=>[...row].forEach((c,x)=>setc(g,x+4,y+5,c)));
+ PX(g,[[11,1],[10,2],[11,2],[12,2],[11,3],[3,6],[2,7],[3,7],[4,7],[3,8]],'y');
+ outline(g);foodArt[27+i]=mkSpr(g.map(row=>row.join('')),{r:w.color,l:'#84ef87',g:'#308178',y:'#fff59c',e:'#ff8299'});
+});
 const foodURL=foodArt.map(c=>c.toDataURL());
-const foodName=id=>harvest[id%9][id>=9?1:0];
+const foodName=id=>id>=27?ways[id-27].food:harvest[id%9][id>=9?1:0];
 const stock=id=>S.pantry[id]||0;
 const canCook=i=>stock(i)>0&&stock(i+9)>0;
 const reachable=id=>choices().includes(id)||S.trails.includes(id);
@@ -2528,6 +2696,7 @@ function dailyDish() {
   return S.table;
 }
 function mealInfo(id) {
+  if(id>=27)return {need:[id],wanted:false,name:foodName(id),hunger:45,energy:40,joy:12};
   const dish=id>=18, rare=id>=9, home=id<0;
   const need=home?[]:dish?[id%9,id%9+9]:[id];
   const wanted=!home&&!dailyDish().done&&S.table.wish===id%9;
@@ -2541,13 +2710,15 @@ function serve(id) {
   if(mode!=='panel'||!S.form||S.sleeping||day.count>=MEALS||m.need.some(k=>!stock(k))||(id<0&&S.coins<5)) return;
   if(id<0) S.coins-=5;
   for(const k of m.need) S.pantry[k]--;
-  if(id>=18&&!S.recipes.includes(id%9)) S.recipes.push(id%9);
+  if(id>=27&&F().lv<=2) S.trailTaste=id-26;
+  if(id>=18&&id<27&&!S.recipes.includes(id%9)) S.recipes.push(id%9);
   day.count++; if(m.wanted) day.done=true;
-  markGrowth('home');
-  if (id>=0) rememberGrowth('meals',id%MAP.length);
+  if(id<27)markGrowth('home');
+  if (id>=0&&id<27) rememberGrowth('meals',id%MAP.length);
   for(const key of ['hunger','energy','joy']) S[key]=Math.min(100,S[key]+m[key]);
   eating={id,until:t+1.8};
   $('ppBack').click(); save(); beep(530,.2,'triangle',.07,980);
+  if(id>=27&&F().lv<=2)return showMsg(m.name+'の香りが残った！ '+tasteHint(id-27),2200);
   showMsg((m.wanted?'大好物！ ':'')+m.name+'　元気 +'+m.energy+'　仲良し +'+m.joy,1800);
 }
 function foodImage(id) {
@@ -2556,15 +2727,15 @@ function foodImage(id) {
 function kitchen(page=0) {
   rollDay();
   const day=dailyDish();
-  openPanel(page===2?'食材探し':'食卓　あと '+(MEALS-day.count)+' 食 / '+MEALS,box=>{
-    const tabs=el('div','switches');
-    ['ご飯','料理 '+S.recipes.length+'/9','食材 '+S.found.length+'/18'].forEach((title,i)=>{
+  openPanel(page===3?'姿の裏道':page===2?'食材探し':'食卓　あと '+(MEALS-day.count)+' 食 / '+MEALS,box=>{
+    const tabs=el('div','switches');tabs.id='foodTabs';
+    ['ご飯','料理 '+S.recipes.length+'/9','食材 '+S.found.length+'/18','裏道 '+wayTotal()+'/6'].forEach((title,i)=>{
       const b=el('button','act'+(page===i?' chosen':''),title);
       b.onclick=()=>kitchen(i); tabs.append(b);
     });
     box.append(tabs);
     const wish=day.wish;
-    box.append(el('div','note',day.count>=MEALS?'今日の食事は終了。夜0時に3食分戻るよ。寝ても回復できるよ。':
+    if(page!==3)box.append(el('div','note',day.count>=MEALS?'今日の食事は終了。夜0時に3食分戻るよ。寝ても回復できるよ。':
       day.done?'今日の大好物を食べた！ 仲良しボーナス獲得': '今日の大好物　'+TH[MAP[wish].th].nm+'の食材で仲良し +10（1回）'));
     function line(id,name,desc,action,disabled,fn) {
       const row=el('div','irow'), mid=el('div','mid'), btn=el('button','act sm2',action);
@@ -2573,21 +2744,34 @@ function kitchen(page=0) {
       row.append(foodImage(id),mid,btn); box.append(row);
     }
     function meal(id) {
-      const m=mealInfo(id), dish=id>=18, enough=m.need.every(i=>stock(i));
+      const m=mealInfo(id), dish=id>=18&&id<27, enough=m.need.every(i=>stock(i));
       const detail=dish?m.need.map(i=>foodName(i)+' ×'+stock(i)).join(' ＋ ')+'（各1）\n':'';
       const effect='満腹 +'+m.hunger+'　元気 +'+m.energy+'　仲良し +'+m.joy;
       line(dish?id%9+9:id, (m.wanted?'★ ':'')+m.name+(id<0?' 5◆':dish?(S.recipes.includes(id%9)?' ✓':''): ' ×'+stock(id)),
-        detail+effect,!enough?'材料不足':dish?'作って食べる':'食べる',
+        (id>=27?(F().lv<=2?'進化の傾向　'+tasteHint(id-27):'今は回復のみ。次の世代にも残せるよ')+'\n':'')+detail+effect,!enough?'材料不足':dish?'作って食べる':'食べる',
         !S.form||S.sleeping||day.count>=MEALS||!enough||(id<0&&S.coins<5),()=>serve(id));
     }
     if(page===0) {
-      const ids=foodArt.map((_,i)=>i).filter(stock);
+      if(S.trailTaste)box.append(el('div','note','今の香り　'+foodName(26+S.trailTaste)+' ／ '+tasteHint(S.trailTaste-1)+'。別の裏道食材で上書き。'));
+      const ids=Array.from(foodArt,(_,i)=>i).filter(i=>foodArt[i]&&stock(i));
       ids.sort((a,b)=>Number(b%9===wish)-Number(a%9===wish)).forEach(meal);
       if(!ids.length) box.append(el('div','note','葉っぱの？を下から叩こう。途中で帰っても持ち帰れるよ。'));
       meal(-1);
     } else if(page===1) {
       box.append(el('div','note','同じ土地の食材を2種類使うよ。作った料理には ✓ がつくよ。'));
       MAP.map(n=>n.id).sort((a,b)=>Number(canCook(b))-Number(canCook(a))).forEach(i=>meal(i+18));
+    } else if(page===3){
+      const active=wayId();
+      box.append(el('div','note',active<0?'大人期から裏道が開くよ。幼年期は得意な能力、子供期は食卓や冒険の思い出で分かれるよ。':'今の姿は「'+ways[active].name+'」。各面のスタートで▼。右へ進むといつものコースだよ。'));
+      box.append(el('div','note','裏道の食材は次の世代にも残るよ。幼年期・子供期で食べると、最後の香りが次の進化を後押し。'));
+      for(const i of ways.map((w,i)=>i).sort((a,b)=>Number(b===active)-Number(a===active))){
+        const w=ways[i],seen=S.owned.includes('way'+i),here=i===active;
+        line(27+i,w.name+'　'+(seen?w.food+' ×'+stock(27+i):'？？？'),
+          (here?w.hint:'育て方　'+['力','速さ','賢さ'][i>>1]+' ＋ '+(i%2?'冒険':'食卓'))+(seen?'\n食べると '+tasteHint(i):''),here?'探す':'別の姿',!here||S.sleeping||S.energy<=0,()=>{
+            $('ppBack').click();startRun(MAP[0],true);enterWay();
+          });
+        if(!seen&&!here)box.lastChild.querySelector('img').style.filter='brightness(.12)';
+      }
     } else {
       box.append(el('div','note','金色の食材はジャンプで探そう。「進む」は本編。「再訪」ではお助けを消費せず進み具合も変わらないよ。'));
       for(const n of MAP) {
@@ -3148,6 +3332,7 @@ function showDetail(i) {
   const add = txt => { const p = document.createElement('div'); p.textContent = txt; d.appendChild(p); };
   if (known) { if(i&&S.family!==4) add(families[S.family][0]+'・'+familyName(i)); add(f.d);
     if(i) add('技　'+(f.n==='オメガ'?'炎 → 氷 → 電気':({炎:'炎・直進',氷:'氷・4秒凍結',電:'電気・2体に連鎖'})[f.element]||'オーブで30秒借りる')); if (QUOTE[i]) add('「' + QUOTE[i] + '」'); if (f.ab.length) add('能力：' + f.ab.map(a => AB_TXT[a]).join('・')); }
+  if(known&&wayId(i)>=0)add('裏道　'+ways[wayId(i)].name+'（スタートで▼）');
   if (!known) add(f.sp ? '冒険で見つけた道具に、進化のヒントがあるよ。' : DEX_HINTS[f.lv]);
   if ((i===S.form && f.lv===2) || (!known && f.lv===3 && F().lv===2)) add(growthClue());
   buildDex();
@@ -3218,6 +3403,7 @@ function makeStageCard(node, favorite, bonus) {
     const available=statLevel(key)>=level;
     meta.append(el('span',available?'nodeBonus':'',(available?'✓ ':'')+'寄り道 '+talent.label+STAT_STEPS[level-1]));
   }
+  if(wayId()>=0)meta.append(el('span','nodeBonus','▼ '+ways[wayId()].name));
   if(S.owned.includes('night'+id))meta.append(el('span','nodeBonus','★ 星座完成'));
   const beats=finishPlan(node).length;
   if(beats)meta.append(el('span',null,'終盤 '+beats+'連続'));
@@ -3462,13 +3648,17 @@ function ui() {
   setLb('aSleep', S.sleeping ? '起きる' : '寝る');
   setLb('aGo', S.form === 0 ? 'まだ 無理' : 'いくぞ！');
   if(mode==="run") skillUI();
-  const nn = curNode && (mode === 'run' || mode === 'goal') ? (inRoom ? (RS.goldRun?'黄金の秘密部屋':RS.night?'星の裏道':RS.roomPuzzle.name) : stageNo(curNode.id) + ' ' + curNode.nm) : '';
+  const nn = curNode && (mode === 'run' || mode === 'goal') ? (inRoom ? (RS.way?ways[RS.way.id].name:RS.goldRun?'黄金の秘密部屋':RS.night?'星の裏道':RS.roomPuzzle.name) : stageNo(curNode.id) + ' ' + curNode.nm) : '';
   const clock=inRoom?(RS.goldRun?.left??RS.night?.seconds??tleft):tleft;
-  $('hcoin').textContent = nn + '  ⏱' + Math.ceil(clock) + '  ◆' + Math.floor(S.coins) + (P1 && P1.star > 0 ? ' ⭐' + Math.ceil(P1.star) : '');
+  $('hcoin').textContent = nn + (RS.way?'':'  ⏱'+Math.ceil(clock)) + '  ◆' + Math.floor(S.coins) + (P1 && P1.star > 0 ? ' ⭐' + Math.ceil(P1.star) : '');
 }
 
 /* ====================== 進化 ====================== */
-function mainLine() { const m = Math.max(S.str, S.spd, S.int); return S.str === m ? 'S' : S.spd === m ? 'V' : 'I'; }
+function mainLine() {
+  const scores=[S.str,S.spd,S.int];
+  if(S.trailTaste)scores[tasteLine(S.trailTaste-1)]+=4;
+  return 'SVI'[scores.indexOf(Math.max(...scores))];
+}
 function markGrowth(kind) {
   if (F().lv!==2) return;
   const growth=S.growth ?? (S.growth=newGrowth());
@@ -3487,12 +3677,13 @@ function rememberGrowth(kind,id) {
 }
 function growthMood() {
   const growth=S.growth||{};
-  const home=(growth.home||0)+(growth.meals?.length||0);
-  const adventure=(growth.adventure||0)+(growth.worlds?.length||0)+(growth.discoveries?.length||0);
+  const home=(S.trailTaste&&S.trailTaste%2===0?3:0)+(growth.home||0)+(growth.meals?.length||0);
+  const adventure=(S.trailTaste%2?3:0)+(growth.adventure||0)+(growth.worlds?.length||0)+(growth.discoveries?.length||0);
   return home===adventure?'':home>adventure?'home':'adventure';
 }
 function growthClue() {
   const mood=growthMood();
+  if(S.trailTaste)return foodName(26+S.trailTaste)+'の香り。'+(mood==='home'?'食卓の思い出が強い。':mood?'冒険の思い出が強い。':'二つの思い出が重なっている。');
   if (mood==='home'){
     const place=S.growth.meals?.at(-1);
     return place!=null?'食卓で'+TH[MAP[place].th].nm+'の食材の香りに反応して、体が温かくなった。':'食卓のそばで、遊んだときの動きをまねしている。';
@@ -3566,11 +3757,15 @@ function finishEvolve() {
   if (!validPendingEvolution(pending)) { mode='care'; S.pendingEvo=null; return; }
   const adult=FORMS[evoFrom].lv===2&&!pending.item;
   const mood=growthMood(), path=evoTo%2===1?'home':'adventure';
-  const memory=adult && mood===path
+  const memory=S.trailTaste&&!pending.item&&FORMS[evoFrom].lv<=2
+    ? foodName(26+S.trailTaste)+'の香りも育ち方に加わった。'
+    : adult && mood===path
     ? (path==='home'?'食事や遊びの思い出が力になったみたい。':'冒険の思い出が力になったみたい。')
     : '';
   if (pending.item) S.inv[pending.item]=0;
+  S.adultOrigin=validOrigin(evoTo,evoFrom);
   if (FORMS[evoTo].lv===2) S.growth=newGrowth();
+  S.trailTaste=0;
   S.pendingEvo=null;
   const isNew=!S.dex.includes(evoTo);
   justHatched=evoFrom===0&&firstTrip();
@@ -3578,7 +3773,7 @@ function finishEvolve() {
   if(F().lv>=4&&!S.ultDay) S.ultDay=dayNum();
   checkAch(); save(); cloudSave(); ui();
   for (let i = 0; i < 30; i++) parts.push({ x: 128, y: 70, vx: (Math.random() - .5) * 160, vy: (Math.random() - .8) * 120, life: .9, col: ['#5cf2ff', '#fff', '#ff7ac6', '#ffe14d'][i % 4] });
-  showMsg('進化！ ' + familyName(evoFrom) + ' → ' + evolutionName(evoTo) + (QUOTE[S.form] ? '\n「' + QUOTE[S.form] + '」' : '') + (isNew ? '\nNEW! 図鑑に 見つけた' : '') + (memory?'\n'+memory:''), 5000); beep(880, .5, 'triangle', .08, 1320);
+  showMsg('進化！ ' + familyName(evoFrom) + ' → ' + evolutionName(evoTo) + (QUOTE[S.form] ? '\n「' + QUOTE[S.form] + '」' : '') + (isNew ? '\nNEW! 図鑑に 見つけた' : '') + (memory?'\n'+memory:'')+(wayId()<0?'':'\n'+ways[wayId()].name+'へ！ スタートで▼'), 5000); beep(880, .5, 'triangle', .08, 1320);
 }
 
 /* ====================== 物理 ====================== */
@@ -3612,7 +3807,7 @@ function moveY(p, dy) {
   }
 }
 function bump(r, c, hidden) {
-  if(inRoom&&hidden&&RS.roomPuzzle.id===1){
+  if(inRoom&&hidden&&RS.roomPuzzle?.id===1){
     const q=RS.roomPuzzle,a=q.targets.find(u=>u.x===c*T+8&&!u.got);
     if(a){G[r][c]=4;a.got=true;roomPoint(q,a.x,a.y);burst(a.x,a.y,'#ffe784',14);return}
   }
@@ -3671,9 +3866,9 @@ function skillUI() {
     RS.helper?(RS.helper.ready?'リントの盾 1回':'リント同行中'):'';
   $('runTrack').hidden=inRoom;
   $('runTrack').value=clamp(Math.round(100*(P1.x+P1.w/2)/poleX()),0,100);
-  const status=RS.goldRun?'残り '+Math.ceil(RS.goldRun.left)+'秒':RS.night?'星の裏道　残り '+Math.ceil(RS.night.seconds)+'秒':inRoom?RS.roomPuzzle.name:'中間旗 '+active+' / '+RS.flags.length;
+  const status=RS.way?ways[RS.way.id].name:RS.goldRun?'残り '+Math.ceil(RS.goldRun.left)+'秒':RS.night?'星の裏道　残り '+Math.ceil(RS.night.seconds)+'秒':inRoom?RS.roomPuzzle.name:'中間旗 '+active+' / '+RS.flags.length;
   const ability=inRoom?'技はお休み':!charged?'技を使い切った':!kind?(orbs?'色つき？で技を借りよう':'技なし'):(kind+'の技'+(boosted()?'＋':'')+' 残り'+RS.ammo+'回');
-  const tip=RS.goldRun?'金のビットを集めよう！ ▼で戻る':RS.night?nightHint()+'　▼で戻る':inRoom?roomHint(RS.roomPuzzle):RS.lintDetour&&RS.lintDetourOpen&&!S.owned.includes('lintPin')?'リントの光る足場で、上のバッジへ':RUN_TIPS[curNode.id];
+  const tip=RS.way?wayTip():RS.goldRun?'金のビットを集めよう！ ▼で戻る':RS.night?nightHint()+'　▼で戻る':inRoom?roomHint(RS.roomPuzzle):RS.lintDetour&&RS.lintDetourOpen&&!S.owned.includes('lintPin')?'リントの光る足場で、上のバッジへ':RUN_TIPS[curNode.id];
   setRunLabel('stageInfo',status);
   setRunLabel('stageSkill',ability);
   setRunLabel('stageAssist',helper);
@@ -3693,7 +3888,7 @@ function skillUI() {
     host&&host.attack.phase==='warn'?host.attack.move.hint+'！':
     host&&P1.x>host.maxX+45?'← ボスは左！':
     inArena?(host.guard?'赤い印はあと'+host.guard+'回踏もう！':keeper().name+'　残り '+host.hp):'';
-  setRunLabel('runTip',hint?hint[1]:towerTip||finishHint||tip);
+  setRunLabel('runTip',atWayGate()?'▼ '+ways[wayId()].name+'　／　→ 本編':hint?hint[1]:towerTip||finishHint||tip);
   const label=kind ? kind+(boosted()?'＋':'')+' ×'+RS.ammo : '技';
   const sub=!kind?(orbs?'オーブ':'なし'):cooling?RS.cool.toFixed(1)+'秒':RS.borrow>0?Math.ceil(RS.borrow)+'秒':'技';
   setRunLabel('bSkill',label+'\n'+sub);
@@ -4144,11 +4339,11 @@ function updateRun(dt) {
   p.vy = Math.min(p.vy + 600 * dt, 320); if (has('glide') && keys.j && !p.onGround && p.vy > 45) p.vy = 45;
   const prevY=p.y; moveX(p, p.vx * dt); moveY(p, p.vy * dt);
   if (p.onGround) { p.coyote = .1; p.air2 = false; } else p.coyote -= dt;
-  p.inv -= dt; if (p.star > 0) p.star -= dt; tleft = Math.max(0, tleft - dt);
+  p.inv -= dt; if (p.star > 0) p.star -= dt; if(!RS.way)tleft = Math.max(0, tleft - dt);
   S.hunger = Math.max(0, S.hunger - .12 * dt); S.energy = Math.max(Math.min(S.energy, 1), S.energy - .02 * dt);
   if (!inRoom && curNode.th==="ruins") updateBridges(p,dt);
   if (!inRoom && updateRoute(p)) return;
-  if(RS.goldRun)tickGold(p,dt);else if(RS.night)tickNight(p,dt);else if (inRoom) updateRoomPuzzle(p,dt,prevY); else forage(p,prevY);
+  if(RS.way)tickWay(p,prevY,dt);else if(RS.goldRun)tickGold(p,dt);else if(RS.night)tickNight(p,dt);else if (inRoom) updateRoomPuzzle(p,dt,prevY); else forage(p,prevY);
   joinLintAtBoss(p);
   updateLintDetour(p);
   tickVolcanoVent(p,dt);
@@ -4585,13 +4780,13 @@ function drawRun(dt) {
     } else { rect(x, y, T, T, th.bk); rect(x, y, T, 1, th.ac); rect(x, y + T - 1, T, 1, th.ac); rect(x, y, 1, T, th.ac); rect(x + T - 1, y, 1, T, th.ac); alpha(.6, () => { rect(x + 5, y + 5, 6, 6, th.ac); }); rect(x + 7, y + 7, 2, 2, th.bk); }
   }
   for (const pp of pipes) { const bx = pp.c * T - cam + 16, by = pp.r * T - 8 - Math.abs(Math.sin(t * 4)) * 3; if (bx > -20 && bx < VW + 20) { rect(bx - 3, by, 6, 2, '#fff'); rect(bx - 2, by + 2, 4, 2, '#fff'); rect(bx - 1, by + 4, 2, 2, '#fff'); } }
-  if (!inRoom) { drawRoute(); drawGoal(); }
+  if (!inRoom) { drawRoute(); drawGoal(); drawWayGate(); }
   for (const k of coinsL) { if (k.got) continue; const w = Math.abs(Math.sin(t * 6 + k.x)) * 5 + 1, x = k.x - cam; if (x < -10 || x > VW + 10) continue; rect(x - w / 2, k.y - 5, w, 10, RS.goldRun?'#ffce37':'#5cf2ff'); rect(x - w / 2, k.y - 5, w, 2, '#fff'); }
   for (const e of enemies) if (e.alive) drawEnemy(e, cam);
   drawStarRush();
   for (const b of bolts) drawBolt(b);
   for (const it of items) drawItem(it, cam);
-  if(RS.night)drawNight();else if(inRoom) drawRoomPuzzle(); else { drawHarvest(); drawSkills(); }
+  if(RS.way)drawWay();else if(RS.night)drawNight();else if(inRoom) drawRoomPuzzle(); else { drawHarvest(); drawSkills(); }
   drawStarBoxCue();
   drawVolcanoVent();
   drawStatTrail();
@@ -4605,7 +4800,7 @@ function drawRun(dt) {
   }
   if (!P1.hidden && (P1.inv <= 0 || Math.floor(t * 12) % 2 === 0 || P1.inv > 1.1)) drawPlayer();
   drawParts(dt, cam);
-  if (curNode.th==='cave' && mode==='run'&&!RS.night&&!RS.goldRun) {
+  if (curNode.th==='cave' && mode==='run'&&!RS.night&&!RS.goldRun&&!RS.way) {
     const x=P1.x+P1.w/2-cam, y=P1.y+P1.h/2;
     const light=ctx.createRadialGradient(x,y,48,x,y,112);
     light.addColorStop(0,'rgba(6,4,22,0)'); light.addColorStop(1,'#060416');
@@ -4634,6 +4829,13 @@ function digitalBG(th) {
       rect(x,y,1,1,'#fff');if(i%6===0){rect(x-2,y,5,1,'#ebb9ff');rect(x,y-2,1,5,'#fff')}
     }
     for(let i=0;i<12;i++)drawImg(landmarks[curNode.id],i*48-cam*.4,91+Math.sin(i*4)*9,4);
+    return;
+  }
+  if(RS.way){
+    const w=ways[RS.way.id];
+    rect(0,0,VW,128,'#161435');
+    for(let i=0;i<48;i++)rect((i*59+500-cam*.35)%272,10+i*i%110,2,2,i%3?'#8582bf':w.color);
+    alpha(.35,()=>{for(let i=0;i<10;i++)drawImg(landmarks[[5,7,3,6,4,8][RS.way.id]],i*48-cam*.3,80+Math.sin(i)*7,4)});
     return;
   }
   if (inRoom){
@@ -4811,7 +5013,7 @@ function drawCare(dt) {
   if(eating && eating.until>t && mode==='care') {
     const x=128+Math.sin(t*.7)*44, y=70+Math.sin(t*16)*4;
     if(eating.id<0) drawImg(riceSprite,x+19,y,2);
-    else drawImg(foodArt[eating.id>=18?eating.id%9+9:eating.id],x+16,y-8,2);
+    else drawImg(foodArt[eating.id>=18&&eating.id<27?eating.id%9+9:eating.id],x+16,y-8,2);
     rect(x-6,14,12,5,'#ff526c');rect(x-3,19,6,3,'#ff526c');rect(x-5,12,4,2,'#ff526c');rect(x+1,12,4,2,'#ff526c');
   }
   if (S.sleeping) alpha(.4, () => rect(0, 0, VW, VH, '#000010'));
