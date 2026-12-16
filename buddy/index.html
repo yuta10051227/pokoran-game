@@ -250,15 +250,23 @@ body.paneling:has(.growthPanel) #wrap{flex:none}
 #towerStory summary{cursor:pointer;padding:5px 9px;line-height:32px}
 #towerFace{width:32px;vertical-align:middle;margin-right:8px;image-rendering:pixelated}
 #towerText{display:block;padding:0 10px 8px}
+#musicBook{margin-left:auto;background:var(--lcd);color:var(--ink);border:2px solid var(--ink);border-radius:3px;font:bold 14px system-ui;min-width:36px;height:34px;padding:0 4px}
+#musicBook:not([hidden])~button{margin-left:0}
+#hud #runSound{margin-left:auto;margin-right:6px;min-width:38px}
+#songs{display:grid;gap:5px}
+#songs button{min-height:38px;text-align:left;font:bold 13px system-ui;padding:5px 8px;border:2px solid var(--ink);background:var(--lcd);color:var(--ink)}
+#songs button[aria-pressed=true],#songs #volume{background:var(--ink);color:var(--cream)}
+#songs button:disabled{border:1px dashed currentColor;background:#f5d9b3}
+@media(max-width:365px){#brand span{font-size:20px}#brand img{width:28px;height:28px}#brand{gap:4px}#brand #backupBtn,#brand #guideBook{font-size:10px;padding:3px}}
 </style>
 </head>
 <body>
 <div id="app">
-  <div id="brand"><img id="brandIcon" alt="" width="36" height="36"><span>Pokoran</span><button id="guideBook" hidden>遊び方</button><button id="backupBtn" type="button">セーブ</button></div>
+  <div id="brand"><img id="brandIcon" alt="" width="36" height="36"><span>Pokoran</span><button id="musicBook" aria-label="思い出の音楽帳と音量">♪</button><button id="guideBook" hidden>遊び方</button><button id="backupBtn" type="button">セーブ</button></div>
   <div id="top"><span class="pill"><img id="icBit" alt=""><span id="coins">0</span></span><span id="gname">ポコラン</span><span class="pill">CLEAR <span id="lvl">0</span></span></div>
   <div id="wrap">
     <canvas id="cv" width="256" height="160"></canvas>
-    <div id="hud"><div><span id="hcoin"></span><div id="life"></div></div><button id="quit">やめる</button></div>
+    <div id="hud"><div><span id="hcoin"></span><div id="life"></div></div><button id="runSound" aria-label="音量">♪</button><button id="quit">やめる</button></div>
     <div id="msg"></div>
   </div>
   <aside id="mio" hidden><img id="mioFace" alt="ミオ"><span id="mioLine" aria-live="polite"></span><button id="skipHome">スキップ</button></aside>
@@ -587,7 +595,7 @@ const SAVE_PREVIOUS = KEY+'.previous';
 const SAVE_MANUAL = KEY+'.manual';
 const newGrowth = () => ({home:0,adventure:0,homeDay:'',adventureDay:'',meals:[],worlds:[],discoveries:[]});
 const GROWTH_MEMORIES = ['meals','worlds','discoveries'];
-const mkDef = () => ({ coins: 10, exp: 0, form: 0, str: 1, spd: 1, int: 1, hunger: 80, energy: 80, joy: 70, care: 70, clears: 0, loop: 0, at: -1, vis: [], dex: [0], sleeping: false, t: 0,
+const mkDef = () => ({ soundLevel: 2, homeSong: 0, coins: 10, exp: 0, form: 0, str: 1, spd: 1, int: 1, hunger: 80, energy: 80, joy: 70, care: 70, clears: 0, loop: 0, at: -1, vis: [], dex: [0], sleeping: false, t: 0,
   ver: 5, tutorial:'new', family:0, paint:{}, pantry:{}, found:[], recipes:[], trails:[], table:{}, supplies: {}, owned: [], outfit: [], retry: null, day0: '', lastDay: '', streak: 0, stamps: [], dexp: 0, mis: { d: '', p: {}, done: {}, all: false }, inv: {}, ach: [], kills: 0, noHit: 0, secret: 0, bossWin: 0, ultDay: 0, growth: newGrowth(), pendingEvo: null, saveGeneration: 0, restoredAt:0, generationId:'', generationBossStart:0, ancestors:[] });
 const isRecord = value => !!value && typeof value==='object' && !Array.isArray(value);
 function saveDate(value) {
@@ -625,6 +633,8 @@ function decodeSave(raw) {
     if (typeof fallback==='number' && Number.isFinite(value) && value>=0) state[key]=value;
     if (typeof fallback==='boolean' && typeof value==='boolean') state[key]=value;
   }
+  state.soundLevel=isIndex(data.soundLevel,4)?data.soundLevel:2;
+  state.homeSong=isIndex(data.homeSong,10)?data.homeSong:0;
   const list=(key,test)=>Array.isArray(data[key]) ? [...new Set(data[key].filter(test))] : state[key];
   for (const key of ['vis','recipes','trails']) state[key]=list(key,v=>isIndex(v,MAP.length));
   state.dex=list('dex',v=>isIndex(v,FORMS.length));
@@ -703,6 +713,8 @@ function syncMeals(){
 function mergeSave(a, b) {
   const r = Object.assign(mkDef(), a), u = (x, y) => [...new Set([...(x || []), ...(y || [])])];
   // 進化の保留と育て方は、現在の形態を選んだ側の記録にそろえる。
+  r.soundLevel=isIndex(a.soundLevel,4)?a.soundLevel:2;
+  r.homeSong=isIndex(a.homeSong,10)?a.homeSong:0;
   r.growth = {...newGrowth(),...a.growth};
   for (const kind of GROWTH_MEMORIES) {
     const ids=a.growth?.[kind];
@@ -835,15 +847,195 @@ function cloudSave() {
 }
 
 /* ====================== 音・メッセージ ====================== */
-let AC = null;
+// Original Pokoran sketches. Each cell is an eighth note, or one pulse of 6/8.
+// 1 = D4. 9 = E5. A,B,C,D = F#5,G5,A5,B5. — represented by a hyphen.
+const songs=[
+ ['始まりの原っぱ','ふたつのノック',132,'木琴と三角波が、弾む足音に返事する。','13562851','13.5-2..|356.5-3.|4.6.8-76|5--.32..|24.6-4.2|3.5.7.9.|A98.75.2|3.21--..'],
+ ['ビットの森','葉っぱのかくれんぼ',120,'拍のすき間で木の実がカタッと鳴る。','41654125','..46.8-6|5.31..35|.63.5-3.|2--.5.6.|4.68..64|.3.5-8.5|6-4.212.|5...32..'],
+ ['サーキット洞窟','地底の通信',108,'低い短調の呼び声と、遅れて返るしずく。','16451651','13..5-2.|..3-..1.|4..6.54.|2--.5...|1.3.8..5|6-5.3...|2.4.2..3|1---....'],
+ ['スカイタワー','リントの追い風',138,'上がっていく三角波に、高いベルが重なる。','14563125','3-56.8-9|A.86.4-6|7-99.75.|6.8.9-A.|B-A.97.5|8--.653.|4.68.A.9|7-5..23.'],
+ ['データの海','泡のゆりかご',112,'6拍をふたつに分け、波のように揺らす。','16452345','1-35-2|3--.65|4-68-6|5--.32|2.46-8|7-53--|6-48-6|5--2..'],
+ ['ルート火山','火の粉のステップ',146,'短い低音を連打して、噴き出す前に間を空ける。','11651465','1.15.3.1|5.53..21|6.6.851.|2-45..2.|13.5-2..|4.46.8.4|6-58.6.3|5.2.5...'],
+ ['ゲートウェイ','扉のむこう',150,'短い電子音が交互に駆け抜ける。','15264561','135.8.53|275.9-7.|246.9.64|368.A-8.|468.6.42|5.79.57.|A986.5.3|21.3.1..'],
+ ['古い遺跡','石板のリズム',124,'石の音を3・3・2に区切って足場を刻む。','16453651','1..3..52|6..5..31|4.65.42.|5--2..5.|3..5..83|6..8..65|2.45.32.|1--...5.'],
+ ['こだまの塔','まだ届かない返事',136,'冒頭のノックに長い間。最後に原っぱの返事が戻る。','11644551','13......|1-5.1.35|6..8-5.3|4.64.24.|8-6.45.6|7.5.2.45|23.5-7..|13.5-21-']
+]
+function renderSong(key){
+ const [kind,num]=key.split('/'),id=Number(num);
+ const [, ,tempo,,roots,notes]=songs[id],sea=id===4,minor=[2,5,7,8].includes(id);
+ const home=kind==='home',room=kind==='room',night=kind==='night';
+ const bpm=home?82:room?104:night?128:kind==='gold'?168:kind==='boss'?158:tempo;
+ const bars=8;
+ const scale=minor?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11]
+ const size=sea?6:8,step=60/bpm/2,sr=32000
+ const length=bars*size*step, a=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,Math.round(length*sr),sr)
+ const hz=(i,oct=0)=>440*2**((62+12*oct+scale[(i-1)%7]+12*Math.floor((i-1)/7)-69)/12)
+ const out=a.createGain();out.gain.value=.76;out.connect(a.destination)
+ const timbre=(arr)=>a.createPeriodicWave(new Float32Array(arr.length+1),Float32Array.from([0,...arr]))
+ const wood=timbre([1,.22,.025,.28,.08,0,.04]), bell=timbre([1,.08,.1,.025,.26,0,.035]),pulse=timbre([1,.41,-.15,-.17,0,.09,.05]),reed=timbre([1,.18,.29,.09,.07])
+ const lead=kind==='boss'?pulse:kind==='gold'?bell:[wood,wood,reed,bell,bell,pulse,pulse,wood,reed][id]
+ function tone(at,freq,span,shape,v,drop=1,soft=false){
+   const end=Math.min(length-.002,at+span)
+   if(end<at+.012)return
+   const o=a.createOscillator(),g=a.createGain()
+   if(typeof shape==='string')o.type=shape;else o.setPeriodicWave(shape)
+   o.frequency.setValueAtTime(freq,at);if(drop!==1)o.frequency.exponentialRampToValueAtTime(freq*drop,end)
+   g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(v,at+.005)
+   g.gain.exponentialRampToValueAtTime(.001,end-.005);g.gain.linearRampToValueAtTime(0,end)
+   if(soft){const l=a.createBiquadFilter();l.frequency.value=2050;o.connect(l).connect(g)}else o.connect(g)
+   g.connect(out);o.start(at);o.stop(end)
+ }
+ let seed=107,buf=a.createBuffer(1,3200,sr),samples=buf.getChannelData(0)
+ for(let i=0;i<samples.length;i++){seed=(seed*16807)%2147483647;samples[i]=seed/1073741824-1}
+ function hat(at,v){
+  const src=a.createBufferSource(),q=a.createBiquadFilter(),g=a.createGain();src.buffer=buf;q.type='highpass';q.frequency.value=3800
+  g.gain.setValueAtTime(v,at);g.gain.exponentialRampToValueAtTime(.0001,at+.055)
+  src.connect(q).connect(g).connect(out);src.start(at);src.stop(at+.06)
+ }
+ const swing=[.115,.16,0,.035,0,0,0,0,0][id]
+ for(let b=0;b<bars;b++){
+   const phrase=notes.split('|')[b],base=+roots[b]
+   if(phrase.length!==size)throw Error('phrase '+phrase)
+   for(let j=0;j<size;j++){
+    const at=(b*size+j+(j%2?swing:0))*step
+    const melodic=parseInt(phrase[j],16)
+    if(home||room||night){
+     if(melodic && (!home||j%2===0)){
+       const f=hz(melodic,room&&melodic<6?1:0)
+       tone(at,f,step*3.4,home?'sine':bell,.21,1,true)
+       if(night)tone(at+step*.75,f*1.5,step*2,'sine',.09)
+     }
+     if(j===0||j===size/2)tone(at,hz(base+(j?4:0),-1),step*4,'sine',.18)
+     continue
+    }
+    if(melodic){
+     let len=1;while(phrase[j+len]==='-')len++
+     const f=hz(melodic,id===2||id===8&&b<4?-1:0)
+     tone(at,f,step*(len+(sea?.92:.38)),lead,.26,1,true)
+     if(id===2||id===3&&b%2===1||sea)tone(at+step*1.51,f*(id===2?2:1),step*1.72,'sine',.069)
+    }
+    const bass=sea?[0,3]:id===7?[0,3,6]:id===2?[0,5]:[5,6,8].includes(id)?[0,2,3,4,6]:[0,3,4,6]
+    if(bass.includes(j))tone(at,hz(base+(j===3||j===6?4:0),-2),step*(j===0?2.9:1.55),'triangle',.265)
+    if([0,4].includes(j)&&!sea&&id!==2&&id!==7)tone(at,148,.115,'sine',.18,.31)
+    if(id===7&&bass.includes(j)||id===1&&j%2===1)tone(at,670+(j%3)*170,.084,wood,.126,.62)
+    else if(sea&&j===3||id===2&&j===4)tone(at,hz(base+4),step*1.9,bell,.09)
+    else if(j%2===1&&id!==2&&!sea)hat(at,j%4===3?.087:.05)
+    if((j===2||j===6)&&[0,3,5,6].includes(id))tone(at,hz(base+2,-1),step*.78,kind==='boss'?pulse:kind==='gold'?bell:reed,.095,1,true)
+   }
+ }
+ return a.startRendering()
+}
+
+let AC=null,master,musicGain,playingSong=null,wantedSong='',pageAway=false;
+const songCache=new Map(), soundNames=['消音','効果音のみ','音楽 小','音楽 大'];
+let appliedLevel;
+function setVolume(){
+ const v=appliedLevel=S.soundLevel;
+ for(const id of ['musicBook','runSound']){
+   const b=$(id);
+   b.textContent=['音×','音','♪','♫'][v];
+   b.setAttribute('aria-label',(id==='musicBook'?'思い出の音楽帳・':'音量・')+soundNames[v]);
+ }
+ if($('volume'))$('volume').textContent='音量　'+soundNames[v]+'　▶ 切り替え';
+ if(!AC)return;
+ master.gain.value=v&&!document.hidden&&!pageAway?1:0;
+ musicGain.gain.setTargetAtTime([0,0,.23,.43][v],AC.currentTime,.025);
+}
+function unlockAudio(){
+ try{
+   if(!AC){
+     AC=new (window.AudioContext||window.webkitAudioContext)();
+     master=AC.createGain();master.connect(AC.destination);
+     musicGain=AC.createGain();musicGain.gain.value=0;musicGain.connect(master);
+     setVolume();
+   }
+   if(AC.state!=='running')AC.resume().catch(()=>{});
+ }catch{}
+}
+for(const event of ['pointerdown','touchend','keydown','click'])document.addEventListener(event,unlockAudio,{capture:true,passive:true});
+function nextVolume(){
+ S.soundLevel=(S.soundLevel+1)%4;setVolume();save();
+ if(mode==='run')showMsg(soundNames[S.soundLevel],850);
+ if(S.soundLevel===1)beep(550,.12);
+}
+$('runSound').onclick=nextVolume;
+addEventListener('keydown',e=>{if(!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key.toLowerCase()==='m')nextVolume()});
+function hasSong(id){return S.owned.includes('roomMark'+id)}
+$('musicBook').onclick=()=>{
+ if(mode!=='care')return;
+ openPanel('思い出の音楽帳',box=>{
+   const grid=el('div');grid.id='songs';box.append(grid);
+   const v=el('button');v.id='volume';v.onclick=nextVolume;grid.append(v);setVolume();
+   const todo=[...S.trails,...choices(),...MAP.map(n=>n.id)].find(i=>!hasSong(i));
+   grid.append(el('div','note','集めた曲 '+MAP.filter(n=>hasSong(n.id)).length+'/9　'+(todo==null?'全曲そろった！':MAP[todo].nm+'の秘密の部屋で宝箱を開けよう')));
+   for(let i=0;i<=songs.length;i++){
+     const open=!i||hasSong(i-1);
+     const btn=el('button','',i?(open?'♪ '+songs[i-1][1]+' ／ ':'？ ')+MAP[i-1].nm:'♪ おやすみの庭 ／ 育成');
+     btn.disabled=!open;btn.setAttribute('aria-pressed',String(i===S.homeSong));
+     btn.onclick=()=>{
+       S.homeSong=i;
+       for(const other of grid.querySelectorAll('[aria-pressed]'))other.setAttribute('aria-pressed',String(other===btn));
+       setVolume();save();
+     };
+     grid.append(btn);
+   }
+ });
+};
+function sceneSong(){
+ if(pageAway||document.hidden||S.soundLevel<2)return '';
+ if(mode==='run'){
+   if(RS.goldRun)return 'gold/6';
+   if(RS.night)return 'night/'+[3,1,4,0,6][RS.night.style];
+   if(inRoom)return 'room/'+curNode.id;
+   if(RS.battleMusic&&!RS.boss)return 'boss/8';
+   return 'stage/'+curNode.id;
+ }
+ if(S.sleeping||mode==='goal'||mode==='clear'||mode==='evolve')return '';
+ return S.homeSong&&hasSong(S.homeSong-1)?'stage/'+(S.homeSong-1):'home/0';
+}
+function syncMusic(){
+ if(!AC)return;
+ const key=sceneSong();
+ if(key===wantedSong)return;
+ wantedSong=key;
+ if(playingSong){
+   const {src,g}=playingSong,now=AC.currentTime;
+   g.gain.cancelScheduledValues(now);g.gain.setTargetAtTime(0,now,.018);
+   src.stop(now+.1);playingSong=null;
+ }
+ if(key)playSong(key);
+}
+async function playSong(key){
+ try{
+   if(!songCache.has(key)){
+     if(songCache.size>=4)songCache.delete(songCache.keys().next().value);
+     songCache.set(key,renderSong(key));
+   }
+   const buffer=await songCache.get(key);
+   if(key!==wantedSong||key!==sceneSong()||playingSong)return;
+   const src=AC.createBufferSource(),g=AC.createGain();
+   src.buffer=buffer;src.loop=true;src.connect(g).connect(musicGain);
+   g.gain.value=0;g.gain.setTargetAtTime(1,AC.currentTime,.03);
+   src.start();playingSong={src,g,key};
+ }catch{songCache.delete(key)}
+}
+function audioVisibility(){
+ setVolume();syncMusic();
+ if(AC&&!pageAway&&!document.hidden&&AC.state!=='running')AC.resume().catch(()=>{});
+}
+document.addEventListener('visibilitychange',audioVisibility);
+addEventListener('pagehide',()=>{pageAway=true;audioVisibility()});
+addEventListener('pageshow',()=>{pageAway=false;audioVisibility()});
+setVolume();
+
 function beep(f, d, type, v, f2, delay=0) {
   if (!AC) return; const o = AC.createOscillator(), g = AC.createGain(); o.type = type || 'square';
   const start=AC.currentTime+delay;
   o.frequency.setValueAtTime(f,start); if (f2) o.frequency.linearRampToValueAtTime(f2,start+d);
   g.gain.setValueAtTime(v||.05,start); g.gain.linearRampToValueAtTime(0,start+d);
-  o.connect(g); g.connect(AC.destination); o.start(start); o.stop(start+d);
+  o.connect(g); g.connect(master); o.start(start); o.stop(start+d);
 }
-document.addEventListener('pointerdown', () => { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } }, { once: true });
+
 let msgTimer = 0;
 function showMsg(t, ms, big) { const m = $('msg'); m.textContent = t; m.className = 'on' + (big ? ' big' : ''); clearTimeout(msgTimer); if (ms !== 0) msgTimer = setTimeout(() => m.className = '', ms || 2400); }
 
@@ -960,6 +1152,7 @@ function tickBoss(e,p,dt){
     patrol(e,dt);
     if(RS.revisit||px<e.minX-52||px>e.maxX+50||Math.abs(dx)>126)return;
     if(e.x-cam<2||e.x+e.w-cam>VW-2)return;
+    RS.battleMusic=true;
     a.left-=dt;
     if(a.left>0)return;
     a.move=TOWER_MOVES[a.moves[a.index++%a.moves.length]];
@@ -2752,8 +2945,8 @@ function updateRoomPuzzle(p,dt,prevY){
     S.coins+=8;
     if(!S.owned.includes('roomTrail')){
       S.owned.push('roomTrail');S.outfit.push('roomTrail');
-      showMsg('星砂の足あとを発見！ 走ると金色に光るよ',2400);
-    }else showMsg('秘密の部屋を発見！ ◆+8',1650);
+      showMsg('星砂の足あとを発見！ ♪ 音楽帳に新しい曲',2400);
+    }else showMsg('♪ 音楽帳に新しい曲！ ◆+8',1650);
     save();cloudSave();
   }else{
     showMsg('宝箱を開けた！',1100);
@@ -3235,11 +3428,13 @@ cv.addEventListener('pointerdown', () => { if (mode === 'evolve' && EVO_T - evoT
 /* ====================== UI ====================== */
 const EXPT = [6, 30, 100, 240];
 function ui() {
+  if(appliedLevel!==S.soundLevel)setVolume();
   homeGuide();
   const b=$('backupBtn');
   b.dataset.save=saveStatus;
   const label=saveStatus==='unavailable'||saveStatus==='conflict'?'セーブ確認':'セーブ';
   if(b.textContent!==label)b.textContent=label;
+  $('musicBook').hidden=mode!=='care';
   b.hidden=mode!=='care';
   const f = F();
   updateGrowthOmen();
@@ -4648,6 +4843,7 @@ function frame(now) {
   else if (mode === 'evolve') { evoT -= dt; if (evoT <= 0) finishEvolve(); }
   else if (mode === 'care') { decT += dt; if (decT >= 1) { decay(decT); decT = 0; } checkEvolve(); }
   if (mode === 'run' || mode === 'clear' || mode === 'goal') drawRun(dt); else if (mode === 'map') drawMap(); else drawCare(dt);
+  syncMusic();
   uiT += dt; if (uiT > .15) { ui(); uiT = 0; }
   saveT += dt; if (saveT > 3) { save(); saveT = 0; }
   cloudT += dt; if (cloudT > 15) { cloudSave(); cloudT = 0; }
