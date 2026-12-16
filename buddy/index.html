@@ -258,6 +258,25 @@ body.paneling:has(.growthPanel) #wrap{flex:none}
 #songs button[aria-pressed=true],#songs #volume{background:var(--ink);color:var(--cream)}
 #songs button:disabled{border:1px dashed currentColor;background:#f5d9b3}
 @media(max-width:365px){#brand span{font-size:20px}#brand img{width:28px;height:28px}#brand{gap:4px}#brand #backupBtn,#brand #guideBook{font-size:10px;padding:3px}}
+/* ミオの案内中も、他の操作は「ほかのメニュー」から使える。 */
+#care #moreCare{display:none}
+#care.intro #moreCare{display:block;grid-column:1/-1;background:var(--ink);color:var(--cream);font-size:12px;min-height:36px;padding:5px}
+#care.intro:not(.expanded)>button:not(#moreCare,.primaryCare){display:none}
+#care.intro .primaryCare{order:-1}
+#care.intro.egg #aPlay{grid-column:1/-1;flex-direction:row;justify-content:center;gap:12px}
+#care.intro.pair{grid-template-columns:1fr 1fr}
+#care.intro.pair #aGo{grid-column:2}
+#care.intro.pair .primaryCare small{font-size:11px}
+#care:not(.pair) small.nextAction{display:none}
+#resultActions.apple #resultHome,.firstDish button.act{background:var(--gold)}
+#resultActions.apple #resultGo{background:var(--cream)}
+#care .guided,#run .guided{box-shadow:0 0 0 4px #ffdd53,inset 0 -4px #0003}
+#run .guided{color:#241628;background:#ffe481}
+@media(max-height:710px){
+ body:not(.running):has(#mio:not([hidden])) #cv{width:auto;height:21dvh;margin:auto}
+ body:has(#care.intro:not(.expanded)) #statrow{display:none}
+ body:has(#care.intro.egg:not(.expanded)) #info .bar:not(#b-x){display:none}
+}
 </style>
 </head>
 <body>
@@ -285,15 +304,16 @@ body.paneling:has(.growthPanel) #wrap{flex:none}
     </div>
   </div>
   <div id="care">
+    <button id="moreCare" class="act" aria-expanded="false">ほかのメニュー ＋</button>
     <button class="act" id="aFeed"><img data-ic="rice" alt=""><span class="lb">ご飯</span></button>
-    <button class="act" id="aPlay"><img data-ic="ball" alt=""><span class="lb">遊ぶ</span></button>
+    <button class="act" id="aPlay"><img data-ic="ball" alt=""><span class="lb">遊ぶ</span><small class="nextAction">賢さを育てる</small></button>
     <button class="act" id="aSleep"><img data-ic="moon" alt=""><span class="lb">寝る</span></button>
     <button class="act" id="aDex"><img data-ic="book" alt=""><span class="lb">図鑑</span></button>
     <button class="act" id="aItem"><img data-ic="bag" alt=""><span class="lb">アイテム</span></button>
     <button class="act" id="aMis"><img data-ic="flag" alt=""><span class="lb">ミッション</span></button>
     <button class="act" id="aShop"><img data-ic="shop" alt=""><span class="lb">ショップ</span></button>
     <button class="act" id="aForage"><img data-ic="apple" alt=""><span class="lb">食材探し</span></button>
-    <button class="act go" id="aGo"><img data-ic="go" alt=""><span class="lb">いくぞ！</span></button>
+    <button class="act go" id="aGo"><img data-ic="go" alt=""><span class="lb">いくぞ！</span><small class="nextAction">森か洞窟へ</small></button>
     <button class="act" id="aLumina"><img data-ic="lumina" alt=""><span><span id="luminaLabel">ルミナへ（ふ化後に同行）</span><small id="luminaHint" hidden>ファイルを直接開くと相棒は連携されません</small></span></button>
   </div>
   <div id="mapp"><h3>どっちへ 進む？</h3><div id="choices"></div><button class="act" id="mapBack" style="width:100%;margin-top:4px">やめる</button></div>
@@ -596,7 +616,7 @@ const SAVE_MANUAL = KEY+'.manual';
 const newGrowth = () => ({home:0,adventure:0,homeDay:'',adventureDay:'',meals:[],worlds:[],discoveries:[]});
 const GROWTH_MEMORIES = ['meals','worlds','discoveries'];
 const mkDef = () => ({ adultOrigin:0, trailTaste:0, soundLevel: 2, homeSong: 0, coins: 10, exp: 0, form: 0, str: 1, spd: 1, int: 1, hunger: 80, energy: 80, joy: 70, care: 70, clears: 0, loop: 0, at: -1, vis: [], dex: [0], sleeping: false, t: 0,
-  ver: 5, tutorial:'new', family:0, paint:{}, pantry:{}, found:[], recipes:[], trails:[], table:{}, supplies: {}, owned: [], outfit: [], retry: null, day0: '', lastDay: '', streak: 0, stamps: [], dexp: 0, mis: { d: '', p: {}, done: {}, all: false }, inv: {}, ach: [], kills: 0, noHit: 0, secret: 0, bossWin: 0, ultDay: 0, growth: newGrowth(), pendingEvo: null, saveGeneration: 0, restoredAt:0, generationId:'', generationBossStart:0, ancestors:[] });
+  ver: 5, tutorial:'new', appleGuide:0, family:0, paint:{}, pantry:{}, found:[], recipes:[], trails:[], table:{}, supplies: {}, owned: [], outfit: [], retry: null, day0: '', lastDay: '', streak: 0, stamps: [], dexp: 0, mis: { d: '', p: {}, done: {}, all: false }, inv: {}, ach: [], kills: 0, noHit: 0, secret: 0, bossWin: 0, ultDay: 0, growth: newGrowth(), pendingEvo: null, saveGeneration: 0, restoredAt:0, generationId:'', generationBossStart:0, ancestors:[] });
 const isRecord = value => !!value && typeof value==='object' && !Array.isArray(value);
 function saveDate(value) {
   if (typeof value!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
@@ -643,6 +663,7 @@ function decodeSave(raw) {
   state.found=list('found',v=>isIndex(v,18));
   for (const key of ['owned','outfit','ach']) state[key]=list(key,v=>typeof v==='string' && v.length<=40);
   state.stamps=list('stamps',saveDate);
+  state.appleGuide=isIndex(data.appleGuide,4)?data.appleGuide:0;
   state.family=isIndex(data.family,5)?data.family:0;
   state.at=isIndex(data.at,MAP.length)?data.at:-1;
   state.bossWin=Math.trunc(state.bossWin);
@@ -730,6 +751,7 @@ function mergeSave(a, b) {
   // 世代の違う記録は、現役の育成・所持データを引き継いだ側でそろえる。
   const sameGeneration=(a.generationId||'')===(b.generationId||'') && r.ancestors.length===(b.ancestors?.length||0);
   if (!sameGeneration) return r;
+  r.appleGuide=Math.max(...[a,b].map(x=>isIndex(x.appleGuide,4)?x.appleGuide:0));
   const guides=[a.tutorial,b.tutorial];
   r.tutorial=guides.includes('done')?'done':guides.includes('skipped')?'skipped':'new';
   r.owned = u(a.owned,b.owned);
@@ -1320,7 +1342,7 @@ function passOnGeneration() {
     generationBossStart:S.bossWin,
     form:fresh.form,exp:fresh.exp,str:fresh.str,spd:fresh.spd,int:fresh.int,
     hunger:fresh.hunger,energy:fresh.energy,joy:fresh.joy,care:fresh.care,
-    sleeping:false,adultOrigin:0,trailTaste:0,growth:newGrowth(),pendingEvo:null,retry:null
+    sleeping:false,appleGuide:0,adultOrigin:0,trailTaste:0,growth:newGrowth(),pendingEvo:null,retry:null
   };
   if (!commitLocalSave(next,'lineage')) return false;
   S=next; fixDex(); clearArtCache(); cloudSave();
@@ -2715,9 +2737,17 @@ function serve(id) {
   day.count++; if(m.wanted) day.done=true;
   if(id<27)markGrowth('home');
   if (id>=0&&id<27) rememberGrowth('meals',id%MAP.length);
+  const apple=S.appleGuide===1&&S.tutorial==='done'&&S.clears===1&&(id===0||id===9);
+  const joyBefore=S.joy;
   for(const key of ['hunger','energy','joy']) S[key]=Math.min(100,S[key]+m[key]);
+  if(apple){S.appleGuide=2;homecoming=t+1.8}
   eating={id,until:t+1.8};
   $('ppBack').click(); save(); beep(530,.2,'triangle',.07,980);
+  if(apple){
+    const gained=Math.round(S.joy-joyBefore);
+    beep(790,.14,'triangle',.05,1080,.13);
+    return showMsg('シャリッ！ うれしそう！'+(gained?' 仲良し +'+gained:''),1700);
+  }
   if(id>=27&&F().lv<=2)return showMsg(m.name+'の香りが残った！ '+tasteHint(id-27),2200);
   showMsg((m.wanted?'大好物！ ':'')+m.name+'　元気 +'+m.energy+'　仲良し +'+m.joy,1800);
 }
@@ -2752,9 +2782,14 @@ function kitchen(page=0) {
         !S.form||S.sleeping||day.count>=MEALS||!enough||(id<0&&S.coins<5),()=>serve(id));
     }
     if(page===0) {
+      const invite=S.appleGuide===1&&appleFollowup();
+      if(invite)box.append(el('div','note','ミオ「持ち帰ったリンゴをあげてみよう！ 1日3食までだよ」'));
       if(S.trailTaste)box.append(el('div','note','今の香り　'+foodName(26+S.trailTaste)+' ／ '+tasteHint(S.trailTaste-1)+'。別の裏道食材で上書き。'));
       const ids=Array.from(foodArt,(_,i)=>i).filter(i=>foodArt[i]&&stock(i));
-      ids.sort((a,b)=>Number(b%9===wish)-Number(a%9===wish)).forEach(meal);
+      const priority=i=>invite&&i%9===0?2:Number(i%9===wish);
+      ids.sort((a,b)=>priority(b)-priority(a)).forEach((id,i)=>{
+        meal(id);if(invite&&!i)box.lastChild.classList.add('firstDish');
+      });
       if(!ids.length) box.append(el('div','note','葉っぱの？を下から叩こう。途中で帰っても持ち帰れるよ。'));
       meal(-1);
     } else if(page===1) {
@@ -2844,7 +2879,7 @@ function openBox(q) {
     if(fresh) S.found.push(q.id);
     S.pantry[q.id]=stock(q.id)+1;
     if (q.id>=9) rememberGrowth('discoveries',q.id-MAP.length);
-    showMsg((fresh?'初発見！ ':'')+foodName(q.id)+' ×'+stock(q.id),1000);
+    showMsg(guiding()&&q===RS.harvest[0]?'リンゴを発見！ 相棒のご飯だよ':(fresh?'初発見！ ':'')+foodName(q.id)+' ×'+stock(q.id),1000);
     save();
   }
 }
@@ -3224,7 +3259,11 @@ function drawHarvest() {
       else drawImg(foodArt[q.id],x-8,top,1);
       continue;
     }
-    if(guiding()&&q===RS.harvest[0])drawImg(MIO,x-6,y-26+Math.round(Math.sin(t*4)*2),1);
+    if(guiding()&&q===RS.harvest[0]){
+      drawImg(MIO,x-6,y-26+Math.round(Math.sin(t*4)*2),1);
+      rect(x-12,126,24,2,'#533c28');rect(x-11,125,22,2,'#ffe46e');
+      for(const d of [-1,1])rect(x+d*11-1,122,2,5,'#fff4ad');
+    }
     const gold=q.id>=9, color=q.kind?E_COL[q.kind]:q.star?'#fff':gold?'#ffd445':'#7af9ac';
     rect(x-8,y-8,16,16,'#122345');rect(x-7,y-7,14,14,color);rect(x-6,y-6,12,12,'#243055');
     Q_BMP.forEach((row,j)=>[...row].forEach((ch,k)=>{if(ch==='#')rect(x-3+k,y-4+j,1,1,color)}));
@@ -3244,6 +3283,7 @@ $('aPlay').onclick = () => {
   }
   else {
     if (S.energy < 8) return showMsg('疲れてて 遊べないよ');
+    if(S.appleGuide===2)closeAppleGuide();
     S.joy = clamp(S.joy + 15, 0, 100); S.energy = clamp(S.energy - 5, 0, 100); addExp(1); const gain=increaseStat('int',1.5);
     markGrowth('home'); save();
     beep(600, .1, 'square', .05, 900); showMsg('トレーニング完了。賢さ'+(gain?' +'+Math.round(gain*100)/100:'は上限だよ'));
@@ -3366,6 +3406,9 @@ $('aGo').onclick = () => {
   if (S.sleeping) return showMsg('今は 寝てるよ…');
   if (S.energy <= 0) return showMsg('元気が ない…寝るか ご飯で 回復しよう');
 
+  const afterMeal=S.appleGuide===2;
+  closeAppleGuide();
+  if(afterMeal){checkEvolve();if(mode==='evolve'){mapAfterEvolution=true;return}}
   openMap();
 };
 const STAGE_GUIDE = [
@@ -3527,22 +3570,53 @@ function pointAt(id){
   old?.classList.remove('guided');
   if(id)$(id).classList.add('guided');
 }
-let justHatched=false;
+// 旗で本編の案内は完了。食卓への誘いだけを任意で持ち越す。
+// 0 未開始、1 リンゴを渡す、2 食後の選択、3 終了。
+function appleFollowup(){
+  return S.tutorial==='done'&&S.clears===1&&!S.loop&&S.at===0&&
+    (S.appleGuide===2||S.appleGuide===1&&(stock(0)||stock(9))&&dailyDish().count<MEALS);
+}
+function closeAppleGuide(){
+  if(S.appleGuide===1||S.appleGuide===2){S.appleGuide=3;save()}
+}
+$('moreCare').onclick=()=>{
+  const open=$('care').classList.toggle('expanded');
+  $('moreCare').setAttribute('aria-expanded',String(open));
+  $('moreCare').textContent=open?'メニューを閉じる －':'ほかのメニュー ＋';
+};
+function introMenu(active,pair){
+  const care=$('care'),egg=!S.form&&!S.sleeping;
+  const layout=!active?'':egg?'egg':pair?'pair':'trip';
+  if(care.dataset.layout===layout)return;
+  care.dataset.layout=layout;
+  care.className=layout?'intro '+layout:'';
+  $('moreCare').setAttribute('aria-expanded','false');
+  $('moreCare').textContent='ほかのメニュー ＋';
+  const ids=egg?['aPlay']:pair?['aPlay','aGo']:['aFeed','aSleep','aGo'];
+  for(const b of care.children)b.classList.toggle('primaryCare',active&&ids.includes(b.id));
+}
+let justHatched=false,mapAfterEvolution=false;
 function homeGuide(){
-  const active=firstTrip()&&(mode==='care'||mode==='map');
-  $('guideBook').hidden=mode!=='care'||active;
+  const follow=mode==='care'&&appleFollowup(),active=follow||firstTrip()&&(mode==='care'||mode==='map');
+  const pair=follow&&S.appleGuide===2&&!S.sleeping&&S.energy>=8;
+  introMenu(active&&mode==='care',pair);
+  setRunLabel('skipHome',follow?'閉じる':'スキップ');
+  $('guideBook').hidden=mode!=='care'||firstTrip();
   $('mio').hidden=!active;
   if(mode==='run')return;
   let target='';
   if(active){
     let line;
-    if(mode==='map')line='原っぱの旗に触れると、風見灯がともるよ。行ってみよう！';
+    if(mode==='map')line='緑の？にリンゴがあるよ。右の旗を目指そう！';
     else if(S.sleeping){target='aSleep';line='相棒が眠ってるよ。準備ができたら「起きる」を押そう。'}
     else if(!S.form){
       target='aPlay';
-      line=S.exp>=6?'ほら、殻が割れるよ！':S.exp>=4?'ピシッ！ あと一度「温める」を押してみて。':S.exp>=2?'コトン……中から返事がした！\nもう一度、温めてみよう。':'ぼくはミオ。……コトン！\n「温める」を押してみて。';
+      line=S.exp>=6?'ほら、殻が割れるよ！':S.exp>=4?'ピシッ！ あと一度「温める」を押してみて。':S.exp>=2?'コトン……中から返事がした！\nもう一度、温めてみよう。':'ぼくはミオ。…聞こえる？\nタマゴを「温める」で起こそう。';
     }else if(S.energy<=0){target='aSleep';line='ハートは相棒の元気。「寝る」か「ご飯」で回復しよう。'}
-    else {target='aGo';line=familyName(S.form)+'と原っぱの風見灯をともそう！\n「いくぞ！」で地図を開いてね。'}
+    else if(follow&&S.appleGuide===1){target='aFeed';line='原っぱで拾ったリンゴ、「ご飯」から食べさせてみよう！'}
+    else if(follow&&eating?.until>t)line='持ち帰ったリンゴ、おいしそうに食べてるね！';
+    else if(follow)line=pair?'もう少し遊ぶ？ それとも森キノコを探しに行く？':'疲れたみたい。ご飯や睡眠で元気を戻そう。';
+    else {target='aGo';line=stock(0)||stock(9)?'リンゴを持ち帰ったよ！ ご飯をあげる？ もう一度、旗を目指す？':'ぐぅ…お腹がすいたみたい。\n「いくぞ！」でリンゴを探しに行こう！'}
     setRunLabel('mioLine',line);
   }
   if(justHatched&&target==='aGo'&&$('aGo').getBoundingClientRect().bottom>innerHeight){
@@ -3553,21 +3627,31 @@ function homeGuide(){
 }
 function fieldGuide(){
   const x=P1.x+P1.w/2, box=RS.harvest[0];
-  if(x<48)return ['bR','ミオ「▶ を押したまま、右へ歩こう」'];
-  if(!box.got&&x<box.x+16)return ['bJ','緑の？の下でジャンプ長押し。リンゴが出るよ'];
-  if(x<14*T)return ['bJ','右へ進みながらジャンプで段差を越えよう'];
-  if(poleX()-x<VW*.8)return ['bR','あの大きな旗に触れて、風見灯をともそう！'];
-  if(x<RS.flags[0])return ['','小さな旗を通ると、落ちてもそこから再開できるよ'];
-  return ['','右の大きな旗を目指そう。敵は上から踏めるよ'];
+  if(!box.got&&x<box.x+56){
+    const d=box.x-x;
+    if(d>32)return ['bR','▶ を押して、緑の？まで歩こう'];
+    if(d>(P1.vx<0?3:12))return ['bR','黄色い線の上で ▶ を離そう'];
+    if(d>=(P1.vx>0?-3:-12))return P1.onGround?['bJ','今だ！ ジャンプを長押ししてリンゴを取ろう']:['','緑の？を下から叩こう'];
+    return ['bL','◀ で箱の下に戻れるよ。先に進んでもOK！'];
+  }
+  if(poleX()-x<VW*.8)return ['bR','大きな旗に触れて、風見灯をともそう！'];
+  const enemy=enemies.find(e=>e.alive&&e.x>x&&e.x-x<85);
+  if(enemy&&!P1.star)return ['',enemy.kind==='spiky'?'トゲは踏めないよ。跳び越えよう！':'敵が近づいたらジャンプ！ 上から踏もう'];
+  if(box.got&&t-box.opened<1.8)return ['bR','相棒のご飯が見つかった！ 右の旗を目指そう'];
+  if(RS.flags.some(f=>f>x&&f-x<135))return ['','小さな旗を通ると、落ちてもそこから再開できるよ'];
+  if(x<14*T)return ['','▶ を押しながらジャンプで段差を越えよう'];
+  return ['','右の大きな旗がゴール。長押しで高く跳べるよ'];
 }
 $('skipHome').onclick=$('skipRun').onclick=()=>{
+  if(appleFollowup()){closeAppleGuide();ui();return}
   S.tutorial='skipped';
   const saved=save();
+  if(mode==='map')openMap();
   ui(); $('msg').className='';
   if(!saved)showMsg('案内を終了。保存できず次回また表示されることがあります',3000);
 };
 $('guideBook').onclick=()=>openPanel('ミオの冒険ガイド',box=>{
-  for(const line of ['相棒との出会い｜タマゴを3回温めよう。「いくぞ！」から地図へ。','原っぱ｜▶ で歩き、ジャンプを長く押すと高く跳べるよ。緑の？は真下から叩こう。','風見灯｜小さな旗は再開地点。大きな旗に触れるとクリア！ 森か洞窟へ進もう。','食卓｜拾った食材は「ご飯」で相棒に。ハートが減ったら食事や睡眠で回復。','旅の目標｜相棒を育ててこだまの塔の'+keeper().name+'に挑もう。'])box.append(el('p','backup-info',line));
+  for(const line of ['相棒との出会い｜タマゴを3回温めよう。「いくぞ！」から地図へ。','原っぱ｜▶ で歩き、ジャンプを長く押すと高く跳べるよ。緑の？は真下から叩こう。','風見灯｜小さな旗は再開地点。大きな旗に触れるとクリア！ 森か洞窟へ進もう。','食卓｜拾った食材は「ご飯」で相棒に。ハートが減ったら食事や睡眠で回復。','進化｜幼年期は得意な能力、子供期は食卓と冒険の思い出で姿が変わるよ。大人期からはスタートで▼を押すと姿ごとの裏道へ。','旅の目標｜相棒を育ててこだまの塔の'+keeper().name+'に挑もう。'])box.append(el('p','backup-info',line));
 });
 function startRun(node,revisit=false,lintReplay=false) {
   if (S.energy <= 0 || S.sleeping) return;
@@ -3695,10 +3779,11 @@ function growthClue() {
   return '食卓と冒険の思い出が重なっている。どんな姿になるかな？';
 }
 function updateGrowthOmen() {
-  const omen=$('growthOmen'), visible=mode==='care' && F().lv===2 && S.exp>=75;
+  const early=F().lv===1&&S.exp>=20&&S.tutorial!=='skipped'&&!S.ancestors.length;
+  const omen=$('growthOmen'), visible=mode==='care' && (early||F().lv===2 && S.exp>=75);
   omen.hidden=!visible;
   if (visible) {
-    const clue='進化の予兆　'+growthClue();
+    const clue=early?'進化の予兆　動きが変わってきたね。力・速さ・賢さ、どれが得意かな？':'進化の予兆　'+growthClue();
     if (omen.textContent!==clue) omen.textContent=clue;
   }
 }
@@ -3741,7 +3826,7 @@ function beginEvolution(id,item=null) {
   beep(300,1.6,'sawtooth',.04,900);
 }
 function checkEvolve() {
-  if (mode!=='care') return;
+  if (mode!=='care'||(S.appleGuide===2&&eating?.until>t)) return;
   const pending=S.pendingEvo;
   if (validPendingEvolution(pending)) return beginEvolution(pending.to,pending.item);
   if (pending) { S.pendingEvo=null; save(); }
@@ -3772,8 +3857,10 @@ function finishEvolve() {
   S.form=evoTo; fixDex(); mode='care';
   if(F().lv>=4&&!S.ultDay) S.ultDay=dayNum();
   checkAch(); save(); cloudSave(); ui();
+  if(mapAfterEvolution){mapAfterEvolution=false;openMap()}
   for (let i = 0; i < 30; i++) parts.push({ x: 128, y: 70, vx: (Math.random() - .5) * 160, vy: (Math.random() - .8) * 120, life: .9, col: ['#5cf2ff', '#fff', '#ff7ac6', '#ffe14d'][i % 4] });
-  showMsg('進化！ ' + familyName(evoFrom) + ' → ' + evolutionName(evoTo) + (QUOTE[S.form] ? '\n「' + QUOTE[S.form] + '」' : '') + (isNew ? '\nNEW! 図鑑に 見つけた' : '') + (memory?'\n'+memory:'')+(wayId()<0?'':'\n'+ways[wayId()].name+'へ！ スタートで▼'), 5000); beep(880, .5, 'triangle', .08, 1320);
+  if(evoFrom===0&&firstTrip()){beep(660,.24,'triangle',.07,990);showMsg(familyName(S.form)+'が生まれた！',1400);return}
+  showMsg('進化！ ' + familyName(evoFrom) + ' → ' + evolutionName(evoTo) + (QUOTE[S.form] ? '\n「' + QUOTE[S.form] + '」' : '') + (isNew ? '\nNEW! 図鑑に 見つけた' : '') + (memory?'\n'+memory:'')+(F().lv===2&&S.tutorial!=='skipped'?'\nここからは食卓と冒険の思い出で育つよ。':'')+(wayId()<0?'':'\n'+ways[wayId()].name+'へ！ スタートで▼'), 5000); beep(880, .5, 'triangle', .08, 1320);
 }
 
 /* ====================== 物理 ====================== */
@@ -4522,6 +4609,7 @@ function clearStage() {
   if(guiding()){
     S.tutorial='done';
     runResult.firstLight=true;
+    if(runResult.food&&dailyDish().count<MEALS)S.appleGuide=1;
   }
   markGrowth('adventure');
   rememberGrowth('worlds',nd.id);
@@ -4557,8 +4645,9 @@ function presentRunResult() {
   }));
   $('resultReward').textContent=result.reward;
   result.toTable=!!(result.firstLight&&result.food&&dailyDish().count<MEALS);
-  $('resultHome').textContent=result.toTable?'食卓へ':'育成に戻る';
-  const invitation=result.toTable?'リンゴを食べる？ それとも森か洞窟へ行く？':'次は森と洞窟、どっちへ行く？';
+  $('resultActions').classList.toggle('apple',result.toTable);
+  $('resultHome').textContent=result.toTable?'リンゴを食卓へ':'育成に戻る';
+  const invitation=result.toTable?'相棒にリンゴをあげてみよう！':result.food?'リンゴは食卓に置いたよ。次は森と洞窟、どっちへ行く？':'リンゴは「食材探し」でも取れるよ。次は森と洞窟、どっちへ行く？';
   $('resultNext').textContent=result.firstLight?'ミオ「風見灯がともった！ '+invitation+'」':result.next;
   $('resultNext').hidden=!$('resultNext').textContent;
   $('resultGo').textContent=result.retryNode?keeper().name+'に再挑戦':result.tower?stageNo(0)+' へ進む':'次のステージ';
@@ -4578,9 +4667,11 @@ function dismissRunResult(next) {
   const retry=next && runResult.retryNode;
   const nextWorld=next && !!runResult.tower;
   endRun();
+  if(next)closeAppleGuide();
   if (retry && S.energy>0 && !S.sleeping) { startRun(retry); return; }
   if(toTable){kitchen();return}
   checkEvolve();
+  if(next&&mode==='evolve'&&S.clears===1&&S.energy>0&&!S.sleeping)mapAfterEvolution=true;
   if(next && mode==='care') {
     if (S.energy>0 && !S.sleeping) {
       if(nextWorld && S.at===-1) startRun(MAP[0]);
@@ -4988,7 +5079,7 @@ function drawCare(dt) {
     }
     ctx.save(); ctx.fillStyle = '#556'; ctx.font = '8px sans-serif'; ctx.fillText('タップでスキップ', 4, 156); ctx.restore(); return;
   }
-  if(mode==='care' && S.form && !S.sleeping && !dailyDish().done && S.table.count<MEALS && !(eating&&eating.until>t)) {
+  if(mode==='care' && S.form && !S.sleeping && !firstTrip() && !dailyDish().done && S.table.count<MEALS && !(eating&&eating.until>t)) {
     const x=128+Math.sin(t*.7)*44+36,y=16+Math.sin(t*3)*2;
     rect(x-2,y,28,23,OUT);rect(x,y+2,24,19,'#fff5ce');rect(x+3,y+20,5,5,'#fff5ce');
     drawImg(foodArt[S.table.wish],x-4,y-4,2);
@@ -5015,6 +5106,11 @@ function drawCare(dt) {
     if(eating.id<0) drawImg(riceSprite,x+19,y,2);
     else drawImg(foodArt[eating.id>=18&&eating.id<27?eating.id%9+9:eating.id],x+16,y-8,2);
     rect(x-6,14,12,5,'#ff526c');rect(x-3,19,6,3,'#ff526c');rect(x-5,12,4,2,'#ff526c');rect(x+1,12,4,2,'#ff526c');
+  }
+  if(mode==='care'&&S.form&&firstTrip()&&!S.sleeping&&!stock(0)&&!stock(9)&&!(eating?.until>t)){
+    const x=128+Math.sin(t*.7)*44;
+    rect(x+31,15,28,23,'#261f36');rect(x+33,17,24,19,'#fff2cb');rect(x+34,35,5,6,'#fff2cb');
+    drawImg(foodArt[0],x+37,18+Math.sin(t*4),1);
   }
   if (S.sleeping) alpha(.4, () => rect(0, 0, VW, VH, '#000010'));
   drawParts(dt, 0);
@@ -5044,6 +5140,10 @@ function frame(now) {
   else if (mode === 'clear') presentRunResult();
   else if (mode === 'evolve') { evoT -= dt; if (evoT <= 0) finishEvolve(); }
   else if (mode === 'care') { decT += dt; if (decT >= 1) { decay(decT); decT = 0; } checkEvolve(); }
+  // 箱の下は短いので、通常のUI更新間隔を待たず入力の目印を更新する。
+  if(mode==='run'&&guiding()&&!inRoom){
+    const [button,line]=fieldGuide();pointAt(button);setRunLabel('runTip',line);
+  }
   if (mode === 'run' || mode === 'clear' || mode === 'goal') drawRun(dt); else if (mode === 'map') drawMap(); else drawCare(dt);
   syncMusic();
   uiT += dt; if (uiT > .15) { ui(); uiT = 0; }
@@ -5065,7 +5165,7 @@ addEventListener('pagehide', () => { save(); cloudSave(); });
 const _lg = rollDay(); let _away = '';
 if (awayH >= 4 && S.form > 0) { const g = Math.min(24, Math.floor(awayH * 1.5)); S.coins += g; _away = '\n寝てる間に ◆' + g + 'こ 拾ってた'; }
 ui(); requestAnimationFrame(frame);
-{ const m = (_lg + _away).trim() || (S.form === 0 && S.exp === 0 ? 'データのたまごだ。「温める」で 育てよう' : ''); if (m) showMsg(m, 4200); }
+{ const m = (_lg + _away).trim() || (S.form === 0 && S.exp === 0 ? 'データのたまごだ。「温める」で 育てよう' : ''); if (m&&!firstTrip()) showMsg(m, 4200); }
 </script>
 </body>
 </html>
