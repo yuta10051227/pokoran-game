@@ -123,6 +123,8 @@ button.sm2{padding:8px 10px!important;font-size:12px!important;border-radius:6px
 #run .dp #bJ{width:min(23vw,106px);height:min(23vw,106px);font-size:min(3.7vw,17px)}
 #run .dp #bD.kickReady{background:#ffcf44;color:#2d1922;box-shadow:0 0 0 3px #fff5ab}
 #run .dp #bSkill{padding:0;font-size:12px;white-space:pre;line-height:1.18;border-color:var(--element,#18161c)}
+#run .dp #bSkill[hidden]{display:none}
+#bSkill img{width:21px;height:21px;image-rendering:pixelated;vertical-align:middle;margin-right:2px}
 #bSkill:disabled{color:#aba497}
 .gold .chip{background:#382539;color:#ffe49a;border:3px double #ffc342}
 body.paneling #pp{display:flex;flex-direction:column;min-height:0}
@@ -656,7 +658,7 @@ function decodeSave(raw) {
   state.soundLevel=isIndex(data.soundLevel,4)?data.soundLevel:2;
   state.adultOrigin=validOrigin(data.form,data.adultOrigin);
   state.trailTaste=isIndex(data.trailTaste,7)?data.trailTaste:0;
-  state.homeSong=isIndex(data.homeSong,10)?data.homeSong:0;
+  state.homeSong=isIndex(data.homeSong,11)?data.homeSong:0;
   const list=(key,test)=>Array.isArray(data[key]) ? [...new Set(data[key].filter(test))] : state[key];
   for (const key of ['vis','recipes','trails']) state[key]=list(key,v=>isIndex(v,MAP.length));
   state.dex=list('dex',v=>isIndex(v,FORMS.length));
@@ -742,7 +744,7 @@ function mergeSave(a, b) {
   r.soundLevel=isIndex(a.soundLevel,4)?a.soundLevel:2;
   r.adultOrigin=validOrigin(a.form,a.adultOrigin);
   r.trailTaste=isIndex(a.trailTaste,7)?a.trailTaste:0;
-  r.homeSong=isIndex(a.homeSong,10)?a.homeSong:0;
+  r.homeSong=isIndex(a.homeSong,11)?a.homeSong:0;
   r.growth = {...newGrowth(),...a.growth};
   for (const kind of GROWTH_MEMORIES) {
     const ids=a.growth?.[kind];
@@ -900,7 +902,7 @@ function renderSong(key){
  const bars=8;
  const scale=minor?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11]
  const size=sea?6:8,step=60/bpm/2,sr=32000
- const length=bars*size*step, a=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,Math.round(length*sr),sr)
+ const length=kind.startsWith('win')?(kind==='winBoss'?6.8:4):bars*size*step, a=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(1,Math.round(length*sr),sr)
  const hz=(i,oct=0)=>440*2**((62+12*oct+scale[(i-1)%7]+12*Math.floor((i-1)/7)-69)/12)
  const out=a.createGain();out.gain.value=.76;out.connect(a.destination)
  const timbre=(arr)=>a.createPeriodicWave(new Float32Array(arr.length+1),Float32Array.from([0,...arr]))
@@ -923,6 +925,35 @@ function renderSong(key){
   const src=a.createBufferSource(),q=a.createBiquadFilter(),g=a.createGain();src.buffer=buf;q.type='highpass';q.frequency.value=3800
   g.gain.setValueAtTime(v,at);g.gain.exponentialRampToValueAtTime(.0001,at+.055)
   src.connect(q).connect(g).connect(out);src.start(at);src.stop(at+.06)
+ }
+ // 着地音のド・ミ・ソが旗で返る。月夜は同じ音型をベルでゆっくり応答させる。
+ const pitch=n=>440*2**((n-69)/12);
+ if(kind.startsWith('win')){
+   const finale=kind==='winBoss',nightWin=kind==='winMoon',beat=finale?.2:.165;
+   const phrase=kind==='winLeaf'?[72,76,79]:nightWin?[79,76,72]:[67,72,74];
+   const melody=[...phrase,76,79,81,79,0,77,76,74,72,69,0,71,74,79,0,84];
+   if(finale)melody.splice(8,0,79,81,83,84,83,79,76,74,77,81);
+   melody.forEach((n,i)=>{
+     const at=i*beat,last=i===melody.length-1;
+     if(n)tone(at,pitch(n),last?.98:beat*2.15,nightWin?bell:pulse,.32,1,true);
+     if(i%4===0||last){
+       const root=last?48:[48,45,41,43,43][Math.floor(i/4)%5];
+       tone(at,pitch(root),.66,'triangle',.32);
+       tone(at+.035,pitch(root+19),.5,wood,.14);hat(at,.065);
+     }
+     if(last)for(const n of [60,64,67,72])tone(at+.015*(n-60),pitch(n),.82,bell,.14);
+   });
+   return a.startRendering();
+ }
+ if(kind==='moon'){
+   const phrase=[76,0,79,81,0,76,74,0,72,76,0,74,0,0,69,0];
+   for(let i=0;i<64;i++){
+     const at=i*step,n=phrase[i%16],root=[45,41,48,43][Math.floor(i/16)];
+     if(n)tone(at,pitch(n+(i>=32?5:0)),step*3,bell,.26);
+     if(i%4===0)tone(at,pitch(root),step*5,'triangle',.27);
+     if(i%2)tone(at,pitch(root+[12,19,24,19][(i>>1)%4]),step*1.8,wood,.115);
+   }
+   return a.startRendering();
  }
  const swing=[.115,.16,0,.035,0,0,0,0,0][id]
  for(let b=0;b<bars;b++){
@@ -999,10 +1030,12 @@ $('musicBook').onclick=()=>{
    const grid=el('div');grid.id='songs';box.append(grid);
    const v=el('button');v.id='volume';v.onclick=nextVolume;grid.append(v);setVolume();
    const todo=[...S.trails,...choices(),...MAP.map(n=>n.id)].find(i=>!hasSong(i));
-   grid.append(el('div','note','集めた曲 '+MAP.filter(n=>hasSong(n.id)).length+'/9　'+(todo==null?'全曲そろった！':MAP[todo].nm+'の秘密の部屋で宝箱を開けよう')));
-   for(let i=0;i<=songs.length;i++){
-     const open=!i||hasSong(i-1);
-     const btn=el('button','',i?(open?'♪ '+songs[i-1][1]+' ／ ':'？ ')+MAP[i-1].nm:'♪ おやすみの庭 ／ 育成');
+   grid.append(el('div','note','集めた曲 '+MAP.filter(n=>hasSong(n.id)).length+'/9　'+(todo==null?'全曲そろった！':todo===0&&!S.loop?'原っぱの旗の向こうにも道があるよ':MAP[todo].nm+'の秘密の部屋で宝箱を開けよう')));
+   for(let i=0;i<=songs.length+1;i++){
+     const moon=i===10;
+     if(moon&&!S.owned.includes('moonMeadow'))continue;
+     const open=moon||!i||hasSong(i-1);
+     const btn=el('button','',moon?'♪ 裏1 ／ '+moonName:i?(open?'♪ '+songs[i-1][1]+' ／ ':'？ ')+MAP[i-1].nm:'♪ おやすみの庭 ／ 育成');
      btn.disabled=!open;btn.setAttribute('aria-pressed',String(i===S.homeSong));
      btn.onclick=()=>{
        S.homeSong=i;
@@ -1015,7 +1048,9 @@ $('musicBook').onclick=()=>{
 };
 function sceneSong(){
  if(pageAway||document.hidden||S.soundLevel<2)return '';
+ if((mode==='goal'||mode==='clear')&&goal&&RS.jingle)return RS.jingle;
  if(mode==='run'){
+   if(RS.moon)return 'moon/0';
    if(RS.way)return 'room/'+[5,7,3,6,4,8][RS.way.id];
    if(RS.goldRun)return 'gold/6';
    if(RS.night)return 'night/'+[3,1,4,0,6][RS.night.style];
@@ -1024,6 +1059,7 @@ function sceneSong(){
    return 'stage/'+curNode.id;
  }
  if(S.sleeping||mode==='goal'||mode==='clear'||mode==='evolve')return '';
+ if(S.homeSong===10&&S.owned.includes('moonMeadow'))return 'moon/0';
  return S.homeSong&&hasSong(S.homeSong-1)?'stage/'+(S.homeSong-1):'home/0';
 }
 function syncMusic(){
@@ -1047,7 +1083,7 @@ async function playSong(key){
    const buffer=await songCache.get(key);
    if(key!==wantedSong||key!==sceneSong()||playingSong)return;
    const src=AC.createBufferSource(),g=AC.createGain();
-   src.buffer=buffer;src.loop=true;src.connect(g).connect(musicGain);
+   src.buffer=buffer;src.loop=!key.startsWith('win');src.connect(g).connect(musicGain);
    g.gain.value=0;g.gain.setTargetAtTime(1,AC.currentTime,.03);
    src.start();playingSong={src,g,key};
  }catch{songCache.delete(key)}
@@ -1997,6 +2033,10 @@ function moveLocal(e,p,dt){
 let G, LW, coinsL, enemies, items, bolts, pipes, flagX, curNode, curTh, inRoom = false, stash = null, tleft = 0, forced = {};
 let RS = { hurt: 0, kills: 0, star: false, boss: false, used: 0, lim: 0, tl0: 0 };
 const POLE_TOP = 40;
+const meadow=()=>curNode?.id===0&&(S.loop===0||curNode.replayFirst);
+const firstMeadow=()=>meadow()&&!S.clears;
+const moonName='月あかりの原っぱ';
+const moonArt=mkSpr(['...ooooo....','..oyyyyo....','.oywyyo...w.','oywyyo...www','oyyyyo....w.','oyyyyo......','oyyyyyo....o','.oyyyyyoooyo','..oyyyyyyyo.','...ooooooo..'],{o:'#292553',y:'#ffe68f'});
 const poleX = () => (LW - 9) * T + 6;
 const castleX = () => (LW - 5) * T;
 // 面ごとに地形の部品を順に並べる。各部品の長さと配置はシードで変える。
@@ -2060,12 +2100,13 @@ const ROUTE_LENGTH = [70, 80, 82, 90, 92, 94, 100, 102, 114];
 // 終盤はジャンプのリズムを変える。周回も加算し、8区間で打ち止め。
 const finishPatterns=['PGH','PHG','HPG','GGP','GHG','PGP','HPH','BPG','GPH'];
 function finishPlan(node){
+  if(node.replayFirst)return [];
   const depth=DEPTH[node.id], lap=Math.min(4,S.loop);
   const count=depth+lap+(depth>=2?1:0);
   const pattern=finishPatterns[node.id];
   return Array.from({length:Math.min(count,8)},(_,i)=>pattern[(i+lap)%pattern.length]);
 }
-function routeLength(node) { return ROUTE_LENGTH[node.id]+Math.min(S.loop,4)*6+finishPlan(node).length*8; }
+function routeLength(node) { return ROUTE_LENGTH[node.id]+(node.replayFirst?0:Math.min(S.loop,4))*6+finishPlan(node).length*8; }
 function addFinishRun(node,plan){
   if(!plan.length)return;
   const start=LW-(node.th==='boss'?38:18), extra=plan.length*8;
@@ -2106,8 +2147,8 @@ function addFinishRun(node,plan){
 }
 function genLevel(node) {
   const depth = DEPTH[node.id];
-  const lap = Math.min(S.loop, 4);
-  const th = TH[node.th], form = FORMS[S.form], diff = S.clears + S.loop * 3, boss = node.th === 'boss';
+  const lap = node.replayFirst?0:Math.min(S.loop, 4);
+  const th = TH[node.th], form = FORMS[S.form], diff = node.replayFirst?1:S.clears + S.loop * 3, boss = node.th === 'boss';
   const r = rng(node.id * 131 + diff * 7919 + 5);
   curNode = node; curTh = th; inRoom = false; stash = null; forced = {};
   const plan=finishPlan(node);
@@ -2139,7 +2180,7 @@ function genLevel(node) {
       for (let i = 1; i <= 4; i++) solids.push([GROUND - i, sc + i]);
       for (let i = 5; i <= 10; i++) { solids.push([GROUND - 4, sc + i]); coinsL.push({ x: (sc + i) * T + 8, y: (GROUND - 5) * T + 8, got: false }); }
       for (let i = 1; i <= 4; i++) coinsL.push({ x: (sc + i) * T + 8, y: (GROUND - i - 1) * T + 8, got: false });
-      let kind = (node.id===0&&S.loop===0)||['forest','cave','sky','ruins'].includes(node.th) ? 'bonus' : secKind, tc = -1; if (kind === 'warp') { tc = Math.min(endC - 6, sc + 14 + 14 + Math.floor(r() * 10)); if (tc < sc + 24) kind = 'bonus'; }
+      let kind = meadow()||['forest','cave','sky','ruins'].includes(node.th) ? 'bonus' : secKind, tc = -1; if (kind === 'warp') { tc = Math.min(endC - 6, sc + 14 + 14 + Math.floor(r() * 10)); if (tc < sc + 24) kind = 'bonus'; }
       pipes.push({ c: sc + 8, r: GROUND - 5, kind, tc }); warpC = tc;
       c = sc + 14; continue;
     }
@@ -2208,11 +2249,21 @@ function genLevel(node) {
   eList.forEach(e => { if (warpC > 0 && Math.abs(e.x / T - warpC) < 4) return; const col = Math.floor(e.x / T);
     if (nearGap(col) || (e.kind === 'flyer' && (nearGap(col-4) || nearGap(col+4)))) return; enemies.push(e); });
   coinsL = coinsL.filter(k => !(warpC > 0 && Math.abs(k.x / T - warpC) < 3));
+  // 1-1は花から上へ。最初の階段には入口を置かず、旗の先を空ける。
+  if(meadow()){
+    pipes=[];
+    if(S.clears){
+      for(let j=0;j<GROUND;j++)G[j].fill(0,10,17);
+      G[GROUND].fill(1,10,17);G[GROUND+1].fill(1,10,17);
+      enemies=enemies.filter(e=>e.x>=17*T);
+      coinsL=coinsL.filter(k=>k.x>=17*T);
+    }
+  }
   /* パイプのタイル */
   pipes.forEach(p => { G[p.r][p.c] = 6; G[p.r][p.c + 1] = 6; });
   /* ？ブロック・かくしブロック */
   const free = (cc, r0, r1) => { for (let rr = r0; rr <= r1; rr++) for (let x = cc - 4; x <= cc + 4; x++) if (!G[rr] || G[rr][x]) return false; return !nearGap(cc); };
-  let bc = 14 + Math.floor(r() * 6);
+  let bc = (meadow()&&S.clears?19:14) + Math.floor(r() * 6);
   let firstQ = true;
   // 塔の戦闘区間では頭上を空け、どの形態でも踏めるようにする。
   while (bc < LW - (boss ? 41 : 24)) {
@@ -2279,7 +2330,7 @@ function genLevel(node) {
     }
   }
   if(node.id===0 && S.loop===0 && S.clears===0){
-    // スター区間を抜けた後に、短い穴で最後のジャンプを試す。
+    // 旗の前に、短い穴で最後のジャンプを試す。
     const col=LW-22;
     G[GROUND][col]=0;G[GROUND+1][col]=0;
     for(const x of [col-1,col,col+1]) reward(x,6);
@@ -2303,6 +2354,11 @@ function genLevel(node) {
     enemies.push({kind:'boss',x:Math.max(minX,(LW-28)*T),y:GROUND*T-16,w:20,h:16,
       vx:-attack.pace,vy:0,alive:true,hp,attack,maxHP:hp,guard:keeper().stomps||0,
       ball:{right:false,vx:0},minX,maxX:(LW-19)*T,flash:0,st:'walk',kick:0});
+  }
+  if(meadow()){
+    // 最後の踏み切り台。走り抜ければ旗に触れ、端で跳べば越せる。
+    G[4][LW-11]=2;
+    for(let j=0;j<GROUND;j++)G[j].fill(0,LW-10);
   }
   placeLocal(node);
   flagX = poleX();
@@ -2430,7 +2486,9 @@ function hold(id, key, onDown) {
 }
 hold('bL', 'l'); hold('bR', 'r'); hold('bD', 'd', () => pressDown());
 function pressJump() {
-  if (mode !== 'run') return; const p = P1, v = F().jmp * (tired() ? .92 : 1);
+  if (mode !== 'run') return; const p = P1;
+  const edge=meadow()&&!RS.moon&&!inRoom&&p.onGround&&p.y+p.h===64&&poleX()-p.x<45;
+  const v=edge?232:F().jmp*(tired()?.92:1);
   if (p.onGround || p.coyote > 0) { p.vy = -v; p.onGround = false; p.coyote = 0; p.jumping = true; beep(520, .12, 'square', .05, 780); sq.x = 1.25; sq.y = .75; ring(p.x + p.w / 2, p.y + p.h, 4, 10, .25, curTh.ac, .7); }
   else if (has('dbl') && !p.air2) { if (RS.deep && p.y+p.h>=GROUND*T+5) RS.rescue=true; p.vy = -v * .9; p.air2 = true; p.jumping = true; beep(700, .12, 'square', .05, 980); burst(p.x + 5, p.y + p.h, '#5cf2ff', 6); sq.x = 1.2; sq.y = .8; ring(p.x + p.w / 2, p.y + p.h, 6, 16, .3, '#5cf2ff', .8); ring(p.x + p.w / 2, p.y + p.h, 6, 18, .35, curTh.ac, .6, 'sq'); for (let i = 0; i < 6; i++) addPart({ x: p.x + p.w / 2 - 4 + (i - 3) * 4, y: p.y + p.h, vx: (i - 2.5) * 8, vy: 20 + Math.random() * 20, g: 0, life: .5, col: '#5cf2ff', k: 'bit', ch: i % 2 }); }
 }
@@ -2486,6 +2544,7 @@ function drawPlayer() {
 function pressDown() {
   if (mode !== 'run') return; const p = P1; if (!p.onGround) return;
   if(RS.way){wayDown();return}
+  if(!inRoom&&RS.beyond&&onMoonPipe()){enterMoon();return}
   if(atWayGate()){enterWay();return}
   if(inRoom&&RS.goldRun){leaveGold();return}
   if(inRoom&&RS.night){leaveNight(false);return}
@@ -2502,9 +2561,11 @@ function pressDown() {
 }
 // 通常の土管・星の裏道から独立した、姿に応じて開く入口。
 function atWayGate(){
+  if(meadow())return mode==='run'&&!inRoom&&!RS.wayDone&&wayId()>=0&&RS.canopy?.perch===3&&P1.onGround;
   return mode==='run'&&!inRoom&&!RS.wayDone&&wayId()>=0&&P1.x<44&&P1.onGround&&P1.y+P1.h>=127&&!guiding();
 }
 function drawWayGate(){
+  if(meadow())return;
   if(wayId()<0||RS.wayDone||cam>48||guiding())return;
   const x=28-cam,c=ways[wayId()].color;
   rect(x-13,104,26,24,'#231733');rect(x-10,100,20,5,c);
@@ -2514,7 +2575,8 @@ function drawWayGate(){
 }
 function enterWay(){
   const id=wayId();
-  if(!atWayGate())return;
+  if(!atWayGate()&&!RS.knownWay)return;
+  RS.knownWay=false;
   const back={G,LW,coinsL,enemies,items,bolts,pipes,cam,p:{...P1},shots:RS.shots,arcs:RS.arcs};
   inRoom=true;roomFloor(23);roomStart(P1);P1.star=0;trail=[];parts=[];RS.shots=[];RS.arcs=[];
   const order=[[1,0,2],[2,0,1],[0,2,1]][(curNode.id+S.loop)%3];
@@ -2543,7 +2605,7 @@ function wayTip(){
 function wayPanel(){
   const q=RS.way,w=ways[q.id];
   packView(w.name,q.won?w.food+' ×1':w.task+' '+q.n+'/3',q.nodes.map((a,i)=>[foodURL[27+q.id],String(i+1),!a.lit]),
-    q.won?'▼で本編に戻る':'左の入口で▼を押すと本編に戻れるよ',['未達成','達成']);
+    q.won?'✓ 食卓に追加済み　▼で本編に戻る':'左の入口で▼を押すと本編に戻れるよ',['未達成','達成']);
 }
 function lightWay(a){
   const q=RS.way;
@@ -2807,18 +2869,21 @@ function kitchen(page=0) {
       MAP.map(n=>n.id).sort((a,b)=>Number(canCook(b))-Number(canCook(a))).forEach(i=>meal(i+18));
     } else if(page===3){
       const active=wayId();
-      box.append(el('div','note',active<0?'大人期から裏道が開くよ。幼年期は得意な能力、子供期は食卓や冒険の思い出で分かれるよ。':'今の姿は「'+ways[active].name+'」。各面のスタートで▼。右へ進むといつものコースだよ。'));
+      box.append(el('div','note',active<0?'大人期から裏道が開くよ。幼年期は得意な能力、子供期は食卓や冒険の思い出で分かれるよ。':'今の姿は「'+ways[active].name+'」。1-1は再訪で花から右の枝へ。ほかの面はスタートで▼。'));
       box.append(el('div','note','裏道の食材は次の世代にも残るよ。幼年期・子供期で食べると、最後の香りが次の進化を後押し。'));
       for(const i of ways.map((w,i)=>i).sort((a,b)=>Number(b===active)-Number(a===active))){
         const w=ways[i],seen=S.owned.includes('way'+i),here=i===active;
         line(27+i,w.name+'　'+(seen?w.food+' ×'+stock(27+i):'？？？'),
-          (here?w.hint:'育て方　'+['力','速さ','賢さ'][i>>1]+' ＋ '+(i%2?'冒険':'食卓'))+(seen?'\n食べると '+tasteHint(i):''),here?'探す':'別の姿',!here||S.sleeping||S.energy<=0,()=>{
-            $('ppBack').click();startRun(MAP[0],true);enterWay();
+          (here?w.hint:'育て方　'+['力','速さ','賢さ'][i>>1]+' ＋ '+(i%2?'冒険':'食卓'))+(seen?'\n食べると '+tasteHint(i):''),here?(seen?'再訪':'未発見'):'別の姿',!here||!seen||S.sleeping||S.energy<=0,()=>{
+            $('ppBack').click();startRun(MAP[0],true);RS.knownWay=true;enterWay();
           });
         if(!seen&&!here)box.lastChild.querySelector('img').style.filter='brightness(.12)';
       }
     } else {
       box.append(el('div','note','金色の食材はジャンプで探そう。「進む」は本編。「再訪」ではお助けを消費せず進み具合も変わらないよ。'));
+      if(S.loop>0)line(0,'1-1　始まりの原っぱ',S.owned.includes('moonMeadow')?'✓ 裏1　月あかりの原っぱ':'最初の原っぱへ。今の周回はそのまま。','再訪',!S.form||S.sleeping||S.energy<=0,()=>{
+        $('ppBack').click();startRun({...MAP[0],replayFirst:true},true);
+      });
       for(const n of MAP) {
         const i=n.id, open=reachable(i), known=k=>S.found.includes(k)?foodName(k)+' ×'+stock(k):'？？？';
         line(i,(i===wish?'★ ':'')+n.nm+(S.owned.includes('night'+i)?'　星座 ✓':''),known(i)+' / '+known(i+9)+'\n'+(i===0&&treeMask()?'木の花　'+flowerNames(treeMask())+'　花を踏んで上へ\n':'')+(open?'金色の場所　'+rareHint(i):'先のワールドで発見'),
@@ -2865,12 +2930,12 @@ function initHarvest(i) {
     RS.boxes.push(q); return q;
   }
   const stair=i%3===1;
+  if(firstMeadow()){RS.harvest=[box(6,{id:0})];return}
   RS.harvest=[box(6,{id:i}),box(LW-17,{id:i}),
     box(stair?LW-12:Math.floor(RS.mainFlags[i%3===0?0:1]/T),{id:i+9},stair?1:5)];
-  if(curNode.th==='plains'&&!S.inv.seed) box(pipes[0].c+2,{seed:true},1);
+  if(curNode.th==='plains'&&!S.inv.seed) box(meadow()?14:pipes[0].c+2,{seed:true},1);
   for(const o of RS.orbs) box(Math.floor(o.x/T),o);
   if(curNode.th==='gate'&&!Object.keys(forced).length) box(10,{star:true});
-  if(curNode.id===0&&S.loop===0&&S.clears===0) box(34,{star:true});
   if(curNode.th==='forest'||curNode.th==='cave') box(Math.floor(RS.mainFlags[0]/T)+2,{star:true});
 }
 function openBox(q) {
@@ -2889,7 +2954,7 @@ function openBox(q) {
     if(fresh) S.found.push(q.id);
     S.pantry[q.id]=stock(q.id)+1;
     if (q.id>=9) rememberGrowth('discoveries',q.id-MAP.length);
-    showMsg(guiding()&&q===RS.harvest[0]?'リンゴを発見！ 相棒のご飯だよ':(fresh?'初発見！ ':'')+foodName(q.id)+' ×'+stock(q.id),1000);
+    showMsg(foodName(q.id)+' ×1　✓ 食卓へ',1000);
     save();
   }
 }
@@ -2912,6 +2977,12 @@ function packView(zone,count,slots,hint,states=['未回収','回収済']) {
 }
 function showForage() {
   const loot=RS.harvest;
+  if(meadow()){
+    const got=loot.filter(q=>q.got);
+    if(RS.moon)return packView('裏1',moonName,[[moonArt.toDataURL(),'月の旗へ',false]],'光る花を踏むと高く跳べるよ',['','右へ →']);
+    if(firstMeadow())return packView('始まりの原っぱ',got.length?'✓ 食卓へ':'右の旗へ',
+      [[foodURL[0],foodName(0),!got.length]],got.length?'リンゴをしまった！ 大きな旗に触れよう':'緑の？を下から叩こう',['未取得','取得済み ×1']);
+  }
   packView(curNode.nm,'食材 '+loot.filter(q=>q.got).length+'/3',
     loot.map(q=>[foodURL[q.id],q.got?foodName(q.id):q.id>=9?'金の食材':foodName(q.id),!q.got]),
     loot.every(q=>q.got)?'全て回収！ 食卓で料理に使えるよ':loot[2].got?'金の食材は回収済み':'金の？は'+rareHint(curNode.id)+'　下から叩こう');
@@ -3071,7 +3142,7 @@ function roomHint(q){
 function showRoomPuzzle(){
   const q=RS.roomPuzzle;
   const slots=q.id===0?[2,5,8]:Array.from({length:q.need},(_,i)=>i+1);
-  packView(q.name,q.claimed?'宝箱を発見！':q.label+' '+q.count+'/'+q.need,
+  packView(q.name,q.claimed?(q.first?'✓ 宝箱の中身を取得':'✓ 開封済み'):q.label+' '+q.count+'/'+q.need,
     slots.map(n=>[ROOM_ICONS[q.id]||landmarks[q.id].toDataURL(),q.id===0?'◆ '+n:q.label+(q.need>1?' '+n:''),q.count<n]),
     q.claimed?'右の土管で▼ 出口':'入口か右の土管で▼を押すと戻れるよ',ROOM_STATES[q.id]||undefined);
 }
@@ -3168,7 +3239,7 @@ function updateRoomPuzzle(p,dt,prevY){
   q.claimed=true;
   const memory=rememberGrowth('discoveries',curNode.id);
   const trophy='roomMark'+curNode.id;
-  const first=!S.owned.includes(trophy);
+  const first=q.first=!S.owned.includes(trophy);
   if(first){
     S.owned.push(trophy);
     S.coins+=8;
@@ -3178,7 +3249,7 @@ function updateRoomPuzzle(p,dt,prevY){
     }else showMsg('♪ 音楽帳に新しい曲！ ◆+8',1650);
     save();cloudSave();
   }else{
-    showMsg('宝箱を開けた！',1100);
+    showMsg('開封済み　初回の宝物は取得済み',1400);
     if (memory) { save(); cloudSave(); }
   }
   if(q.gold)showMsg('金色の宝箱！ ▼ で黄金の秘密部屋へ',2200);
@@ -3260,7 +3331,12 @@ function drawHarvest() {
     const x=Math.round(q.x-cam+(q.got&&q.row===1?20*Math.min(1,age*5):0));
     if(x<-12||x>VW+12) continue;
     if(q.got){
-      if(age>=.75) continue;
+      if(age>=.75){
+        rect(x-6,y-6,12,12,'#193643');
+        for(let i=0;i<3;i++)rect(x-4+i,y+i,2,2,'#adffbc');
+        for(let i=0;i<6;i++)rect(x-2+i,y+2-i,2,2,'#adffbc');
+        continue;
+      }
       const top=Math.round((q.row===1?25:y-16)-(q.row===1?5:15)*Math.sin(Math.PI*age/.75));
       if(q.kind) drawOrb(x,top+8,q.kind);
       else if(q.seed) {
@@ -3382,7 +3458,7 @@ function showDetail(i) {
   const add = txt => { const p = document.createElement('div'); p.textContent = txt; d.appendChild(p); };
   if (known) { if(i&&S.family!==4) add(families[S.family][0]+'・'+familyName(i)); add(f.d);
     if(i) add('技　'+(f.n==='オメガ'?'炎 → 氷 → 電気':({炎:'炎・直進',氷:'氷・4秒凍結',電:'電気・2体に連鎖'})[f.element]||'オーブで30秒借りる')); if (QUOTE[i]) add('「' + QUOTE[i] + '」'); if (f.ab.length) add('能力：' + f.ab.map(a => AB_TXT[a]).join('・')); }
-  if(known&&wayId(i)>=0)add('裏道　'+ways[wayId(i)].name+'（スタートで▼）');
+  if(known&&wayId(i)>=0)add('裏道　'+ways[wayId(i)].name+'（1-1は枝で▼）');
   if (!known) add(f.sp ? '冒険で見つけた道具に、進化のヒントがあるよ。' : DEX_HINTS[f.lv]);
   if ((i===S.form && f.lv===2) || (!known && f.lv===3 && F().lv===2)) add(growthClue());
   buildDex();
@@ -3422,7 +3498,7 @@ $('aGo').onclick = () => {
   openMap();
 };
 const STAGE_GUIDE = [
-  '小さな段差でジャンプを練習。階段の先に秘密の入り口がある。',
+  '緑の箱は真下から。右の大きな旗に触れよう。',
   '最初の中間旗の近くに白い箱。スターを取ったら敵に体当たり。',
   '天井が低く、先が暗い。足元を見ながら短くジャンプ。',
   '雲の端から跳び、着地してから次の雲へ。',
@@ -3446,21 +3522,22 @@ function makeStageCard(node, favorite, bonus) {
   const showLint=id===0 && S.loop===1 && S.bossWin>0;
   const guide=th==='boss'?towerHint():id===0&&firstTrip()?'緑の？からリンゴを持ち帰れるよ。旗に触れたらクリア！':showLint?'リントの光る足場から上の寄り道へ。地上からも進める。':STAGE_GUIDE[id];
   const goldKnown=S.found.includes(id+9);
-  const food=(favorite?'★ 大好物　':'食材　')+foodName(id)+(goldKnown?' / '+foodName(id+9):' / 金の食材？');
-  const hint=id===0&&firstTrip()?'リンゴは取れなくても進めるよ。':goldKnown?'金の箱を探すなら '+rareHint(id):'秘密のヒント　金の箱は'+rareHint(id);
+  const food=!id&&!S.loop&&!S.clears?'食材　'+foodName(0):(favorite?'★ 大好物　':'食材　')+foodName(id)+(goldKnown?' / '+foodName(id+9):' / 金の食材？');
+  const hint=id===0&&!S.loop&&!S.clears?'リンゴは取れなくても進めるよ。':goldKnown?'金の箱を探すなら '+rareHint(id):'秘密のヒント　金の箱は'+rareHint(id);
   const meta=el('small','nodeMeta');
   meta.append(el('span',null,routeLength(node)+'マス'),el('span',null,'クリア報酬 ◆10 '+bonusText(theme)));
-  if(id||S.loop||S.clears){
+  if(id||S.loop){
     const {key,level}=trailRequirement(id);
     const talent=STAT_PROGRESS.find(entry=>entry.key===key);
     const available=statLevel(key)>=level;
     meta.append(el('span',available?'nodeBonus':'',(available?'✓ ':'')+'寄り道 '+talent.label+STAT_STEPS[level-1]));
   }
-  if(wayId()>=0)meta.append(el('span','nodeBonus','▼ '+ways[wayId()].name));
+  if(id===0&&!S.loop&&S.owned.includes('moonMeadow'))meta.append(el('span','nodeBonus','✓ 裏1'));
+  if(wayId()>=0&&(id||S.loop))meta.append(el('span','nodeBonus','▼ '+ways[wayId()].name));
   if(S.owned.includes('night'+id))meta.append(el('span','nodeBonus','★ 星座完成'));
   const beats=finishPlan(node).length;
   if(beats)meta.append(el('span',null,'終盤 '+beats+'連続'));
-  if(bonus)meta.append(el('span','nodeBonus','ドロップ2倍'));
+  if(bonus&&(id||S.loop))meta.append(el('span','nodeBonus','ドロップ2倍'));
   const body=el('span','nodeBody');
   body.append(head,el('span','nodeGuide',guide),el('span','nodeFood',food),el('span','nodeHint',hint),meta);
   card.append(picture,body);
@@ -3523,6 +3600,7 @@ function tickMeadowTree(p,feet){
     if(x<b.x||x>b.end||!crosses(b.y))continue;
     p.y=b.y-p.h;p.vy=0;p.onGround=true;
     tree.bounced=false;
+    if(b.bit===2)leafNote(0,x,b.y);
     if(!(S.treeLoot&b.bit)){
       S.treeLoot|=b.bit;
       const amount=tree.mask&4?8:5;
@@ -3669,7 +3747,7 @@ const MIO=mkSpr([
 ],{g:'#154d42',l:'#84db69',w:'#ffefbd',o:'#302337',r:'#ff997b',y:'#ffbb34'});
 $('mioFace').src=MIO.toDataURL();
 const firstTrip=()=>S.tutorial==='new'&&!S.loop&&!S.clears&&S.at<0;
-function guiding(){return firstTrip()&&curNode?.id===0&&!RS.revisit}
+function guiding(){return !RS.moon&&!RS.beyond&&firstTrip()&&curNode?.id===0&&!RS.revisit}
 function pointAt(id){
   const old=document.querySelector('.guided');
   if(old?.id===id)return;
@@ -3757,7 +3835,7 @@ $('skipHome').onclick=$('skipRun').onclick=()=>{
   if(!saved)showMsg('案内を終了。保存できず次回また表示されることがあります',3000);
 };
 $('guideBook').onclick=()=>openPanel('ミオの冒険ガイド',box=>{
-  for(const line of ['相棒との出会い｜タマゴを3回温めよう。「いくぞ！」から地図へ。','原っぱ｜▶ で歩き、ジャンプを長く押すと高く跳べるよ。緑の？は真下から叩こう。','風見灯｜小さな旗は再開地点。大きな旗に触れるとクリア！ 森か洞窟へ進もう。','食卓｜拾った食材は「ご飯」で相棒に。ハートが減ったら食事や睡眠で回復。','進化｜幼年期は得意な能力、子供期は食卓と冒険の思い出で姿が変わるよ。大人期からはスタートで▼を押すと姿ごとの裏道へ。','旅の目標｜相棒を育ててこだまの塔の'+keeper().name+'に挑もう。'])box.append(el('p','backup-info',line));
+  for(const line of ['相棒との出会い｜タマゴを3回温めよう。「いくぞ！」から地図へ。','原っぱ｜▶ で歩き、ジャンプを長く押すと高く跳べるよ。緑の？は真下から叩こう。','風見灯｜小さな旗は再開地点。大きな旗に触れるとクリア！ 森か洞窟へ進もう。','食卓｜拾った食材は「ご飯」で相棒に。ハートが減ったら食事や睡眠で回復。','進化｜幼年期は得意な能力、子供期は食卓と冒険の思い出で姿が変わるよ。大人期は再訪した1-1の枝、ほかの面はスタートで▼を押すと姿ごとの裏道へ。','旅の目標｜相棒を育ててこだまの塔の'+keeper().name+'に挑もう。'])box.append(el('p','backup-info',line));
 });
 function startRun(node,revisit=false,lintReplay=false) {
   if (S.energy <= 0 || S.sleeping) return;
@@ -3767,7 +3845,8 @@ function startRun(node,revisit=false,lintReplay=false) {
   cam = 0; parts = []; keys.l = keys.r = keys.j = keys.d = 0; goal = null;
   RS = { hurt: 0, kills: 0, star: false, boss: false, used: 0, lim: LW * T / 42, tl0: tleft }; resetFx();
   RS.revisit=revisit;
-  if(node.id===0&&!guiding())RS.tree=meadowTree();
+  if(node.id===0&&!firstMeadow())RS.tree=meadowTree();
+  if(meadow()&&!firstMeadow())RS.canopy={notes:0,cloud:false};
   RS.beats=finishPlan(node);
   RS.finale=LW-(node.th==='boss'?38:18)-RS.beats.length*8;
   RS.helper = !revisit && S.loop >= 1 && S.bossWin > 0 ? {ready: true} : null;
@@ -3790,7 +3869,7 @@ function startRun(node,revisit=false,lintReplay=false) {
   if(node.th==='boss'){
     tapShell(true);
     showMsg(stageNo(node.id)+'　'+(revisit?node.nm:keeper().name),950);
-  }else if(!guiding()) showMsg((revisit?'食材探し　':'WORLD ') + stageNo(node.id) + '\n' + TH[node.th].ic + ' ' + node.nm + '\n' + openingTip, 1900);
+  }else if(!guiding()) showMsg((revisit?'食材探し　':'WORLD ') + (node.replayFirst?'1-1':stageNo(node.id)) + '\n' + TH[node.th].ic + ' ' + node.nm + '\n' + openingTip, 1900);
   if (tired()) setTimeout(() => { if(mode==='run') showMsg('疲れてる…ゆっくりしか 動けない', 2000); }, 1900);
 }
 let homecoming=0;
@@ -3839,7 +3918,7 @@ function ui() {
   setLb('aSleep', S.sleeping ? '起きる' : '寝る');
   setLb('aGo', S.form === 0 ? 'まだ 無理' : 'いくぞ！');
   if(mode==="run") skillUI();
-  const nn = curNode && (mode === 'run' || mode === 'goal') ? (inRoom ? (RS.way?ways[RS.way.id].name:RS.goldRun?'黄金の秘密部屋':RS.night?'星の裏道':RS.roomPuzzle.name) : stageNo(curNode.id) + ' ' + curNode.nm) : '';
+  const nn = (mode==='run'||mode==='goal')&&RS.moon?'裏1 '+moonName:curNode && (mode === 'run' || mode === 'goal') ? (inRoom ? (RS.way?ways[RS.way.id].name:RS.goldRun?'黄金の秘密部屋':RS.night?'星の裏道':RS.roomPuzzle.name) : (curNode.replayFirst?'1-1':stageNo(curNode.id)) + ' ' + curNode.nm) : '';
   const clock=inRoom?(RS.goldRun?.left??RS.night?.seconds??tleft):tleft;
   $('hcoin').textContent = nn + (RS.way?'':'  ⏱'+Math.ceil(clock)) + '  ◆' + Math.floor(S.coins) + (P1 && P1.star > 0 ? ' ⭐' + Math.ceil(P1.star) : '');
 }
@@ -4007,9 +4086,13 @@ function bump(r, c, hidden) {
   }
   G[r][c] = 4; beep(500, .12, 'square', .06, 300);
   const x = c * T + 4, y = r * T - 8, fz = !inRoom && forced[r + ',' + c];
-  if (!hidden && !fz && Math.random() < .4) { S.coins += 2; addExp(1); burst(x + 4, y, '#5cf2ff', 8); showMsg('ビット +2', 700); }
+  if (!meadow() && !hidden && !fz && Math.random() < .4) { S.coins += 2; addExp(1); burst(x + 4, y, '#5cf2ff', 8); showMsg('ビット +2', 700); }
   const k = Math.random(); let type = 'orb' + ['S', 'V', 'I'][Math.floor(Math.random() * 3)];
   if (k < (hidden ? .3 : .08)) type = 'star'; else if (k < (hidden ? .45 : .35)) type = 'meat';
+  if(meadow()){
+    S.coins++;burst(x+4,y+4,'#5cf2ff',5);beep(960,.12,'triangle',.06);
+    showMsg('ビット +1',650);return;
+  }
   if (fz) type = fz;
   items.push({ type, x, y, w: 8, h: 8, vx: 22, vy: -130, life: 16, onGround: false }); burst(x + 4, y + 4, '#ffe14d', 6);
   if (hidden) showMsg('かくしブロックを 見つけた！', 1200);
@@ -4052,6 +4135,7 @@ const RUN_TIPS = [
 ];
 function skillUI() {
   const btn=$('bSkill'), kind=currentSkill(), charged=RS.ammo>0, cooling=RS.cool>0;
+  btn.hidden=inRoom||!kind;
   btn.disabled=inRoom || !kind || !charged || cooling;
   btn.style.setProperty('--element',E_COL[kind]||'#18161c');
   const active=RS.flags.filter(x=>x<=RS.spawn+P1.w/2).length;
@@ -4064,13 +4148,13 @@ function skillUI() {
   const ability=inRoom?'技はお休み':!charged?'技を使い切った':!kind?(orbs?'色つき？で技を借りよう':'技なし'):(kind+'の技'+(boosted()?'＋':'')+' 残り'+RS.ammo+'回');
   const tip=RS.way?wayTip():RS.goldRun?'金のビットを集めよう！ ▼で戻る':RS.night?nightHint()+'　▼で戻る':inRoom?roomHint(RS.roomPuzzle):RS.lintDetour&&RS.lintDetourOpen&&!S.owned.includes('lintPin')?'リントの光る足場で、上のバッジへ':RUN_TIPS[curNode.id];
   setRunLabel('stageInfo',status);
-  setRunLabel('stageSkill',ability);
+  setRunLabel('stageSkill',!kind||inRoom?'':ability);
   setRunLabel('stageAssist',helper);
   const teaching=mode==="run"&&guiding(), hint=teaching&&!inRoom?fieldGuide():null;
   $('skipRun').hidden=!teaching;
   const host=!inRoom&&curNode.th==='boss'&&enemies.find(e=>e.kind==='boss');
   const inArena=host&&P1.x>host.minX-64;
-  $('stageSkill').hidden=!kind&&(teaching||!!inArena);
+  $('stageSkill').hidden=!kind||inRoom;
   $('bD').classList.toggle('kickReady',!!host&&kickReady(host));
   pointAt(hint?.[0]||'');
   const beat=Math.floor((P1.x/T-RS.finale)/8);
@@ -4082,12 +4166,20 @@ function skillUI() {
     host&&host.attack.phase==='warn'?host.attack.move.hint+'！':
     host&&P1.x>host.maxX+45?'← ボスは左！':
     inArena?(host.guard?'赤い印はあと'+host.guard+'回踏もう！':keeper().name+'　残り '+host.hp):'';
+  const routeHint=!inRoom&&meadow()?meadowHint():'';
   const treeHint=!inRoom&&RS.tree&&P1.x<83&&!RS.lintDetour?
     (RS.tree.bounced?(S.roots?'← 左右の枝に着地しよう →':'← 左の枝に着地しよう'):'花に上から乗ると大ジャンプ！'):'';
-  setRunLabel('runTip',atWayGate()?'▼ '+ways[wayId()].name+'　／　→ 本編':hint?hint[1]:treeHint||towerTip||finishHint||tip);
-  const label=kind ? kind+(boosted()?'＋':'')+' ×'+RS.ammo : '技';
-  const sub=!kind?(orbs?'オーブ':'なし'):cooling?RS.cool.toFixed(1)+'秒':RS.borrow>0?Math.ceil(RS.borrow)+'秒':'技';
-  setRunLabel('bSkill',label+'\n'+sub);
+  setRunLabel('runTip',atWayGate()?'▼ '+ways[wayId()].name+(meadow()&&has('dbl')?' ／ 雲へ2段跳び':'　／　→ 本編'):routeHint|| (hint?hint[1]:treeHint||towerTip||finishHint||tip));
+  const sub=cooling?RS.cool.toFixed(1)+'秒':RS.borrow>0?Math.ceil(RS.borrow)+'秒':'技';
+  if(kind){
+    if(btn.dataset.skill!==kind){
+      btn.dataset.skill=kind;
+      const pic=el('img');pic.src=skillArt[kind].toDataURL();pic.alt='';
+      btn.replaceChildren(pic,el('span'));
+    }
+    const text=(boosted()?'＋':'')+'×'+RS.ammo+(sub==='技'?'':'\n'+sub);
+    if(btn.lastChild.textContent!==text)btn.lastChild.textContent=text;
+  }
   btn.setAttribute('aria-label',ability+(cooling?' 再使用まで '+RS.cool.toFixed(1)+'秒':''));
 }
 function setRunLabel(id,value) {
@@ -4150,7 +4242,7 @@ function trailRequirement(id){
   return {key,level:Math.min(4,initial+Math.min(2,S.loop))};
 }
 function initStatTrail(node) {
-  if (node.id===0 && !S.loop && !S.clears) return;
+  if(meadow())return;
   const {key,level}=trailRequirement(node.id);
   const mid=Math.floor(RS.mainFlags[0]/T), end=LW-(node.th==='boss'?40:19);
   let col=-1, score=Infinity;
@@ -4224,10 +4316,15 @@ function drawStatTrail() {
     rect(x-2,116,5,4,'#cbaaff');rect(x-1,114,3,8,'#ecdaff');
   }
 }
+const skillArt={
+  炎:mkSpr(['....o....','...oro...','..orroro.','.orrrrro.','orrryrrro','orryyyrro','oryywyyro','.oyyyyyo.','..ooooo..'],{r:'#ff512e',y:'#ffd743'}),
+  氷:mkSpr(['...bbb...','.b..w..b.','..b.w.b..','b..bwb..b','bwwwwwwwb','b..bwb..b','..b.w.b..','.b..w..b.','...bbb...'],{b:'#56ddff'}),
+  電:mkSpr(['....oyyyo','...oyyyo.','..oyyyo..','.oyyyyooo','oyyyyyyo.','ooooyyo..','..oyyo...','.oyyo....','.oo......'],{y:'#ffeb43'})
+};
 function drawOrb(x,y,kind) {
     rect(x-7,y-5,14,10,'#202133');rect(x-5,y-7,10,14,'#202133');
     rect(x-6,y-4,12,8,E_COL[kind]);rect(x-4,y-6,8,12,E_COL[kind]);
-    ctx.save();ctx.fillStyle='#18162e';ctx.font='bold 9px sans-serif';ctx.textAlign='center';ctx.fillText(kind,x,y+3);ctx.restore();
+    rect(x-5,y-5,11,11,'#222445');drawImg(skillArt[kind],x-4,y-4,1);
 }
 function drawSkills() {
   for(const q of RS.shots) {
@@ -4246,6 +4343,7 @@ function dropFor(e,skill=false) {
   // 踏むと命中時に+0.5、撃破時に+0.3。技は合計の半分。
   increaseStat('str',skill ? .4 : .3);
   S.kills++; RS.kills++; mprog('kill');
+  if(meadow())return;
   const r = Math.random()/factor / (curNode && !inRoom && curNode.id === dailyId() ? 2 : 1); let type = null;
   if (r < .05 + (d.star || 0)) type = 'star'; else if (r < .2) type = 'meat'; else if (r < .7) type = 'orb' + d.orb;
   if (type) items.push({ type, x: e.x + e.w / 2 - 4, y: e.y - 4, w: 8, h: 8, vx: (Math.random() - .5) * 40, vy: -120, life: 14, onGround: false });
@@ -4265,7 +4363,7 @@ function initRoute() {
   const second = nearest((LW-10)*2/3,safe.filter(c=>c>first));
   RS.flags = [first,second].map(c=>c*T+8);
   RS.mainFlags=RS.flags.slice();
-  if(!RS.revisit && S.supplies.flag>0) {
+  if(!RS.moon&&!RS.revisit && S.supplies.flag>0) {
     const extra=safe.filter(c=>RS.flags.every(x=>Math.abs(x-(c*T+8))>=4*T));
     if(extra.length) {
       const c=extra.reduce((a,b)=>Math.abs(b-LW/2)<Math.abs(a-LW/2)?b:a);
@@ -4364,7 +4462,7 @@ function loseHeart() {
   RS.hurt++;
   S.energy = Math.max(0, S.energy - 20);
   if (S.energy > 0) return false;
-  if(!RS.revisit) S.retry=RS.spawn>24?{node:curNode.id,clears:S.clears,x:RS.spawn+P1.w/2}:null;
+  if(!RS.revisit&&!RS.moon) S.retry=RS.spawn>24?{node:curNode.id,clears:S.clears,x:RS.spawn+P1.w/2}:null;
   endRun();
   showMsg('挑戦失敗！ 元気が なくなった…\n寝るか ご飯で 回復しよう', 3200);
   return true;
@@ -4534,7 +4632,11 @@ function updateRun(dt) {
   p.vx += (target - p.vx) * Math.min(1, dt * control); if (target) p.face = target > 0 ? 1 : -1;
   p.vy = Math.min(p.vy + 600 * dt, 320); if (has('glide') && keys.j && !p.onGround && p.vy > 45) p.vy = 45;
   const prevY=p.y; moveX(p, p.vx * dt); moveY(p, p.vy * dt);
-  if(RS.tree&&!inRoom)tickMeadowTree(p,prevY+p.h);
+  if(!inRoom){
+    if(RS.tree)tickMeadowTree(p,prevY+p.h);
+    if(RS.canopy)tickCanopy(p,prevY+p.h);
+    if(RS.moon)tickLilies(p,prevY+p.h);
+  }
   if (p.onGround) { p.coyote = .1; p.air2 = false; } else p.coyote -= dt;
   p.inv -= dt; if (p.star > 0) p.star -= dt; if(!RS.way)tleft = Math.max(0, tleft - dt);
   S.hunger = Math.max(0, S.hunger - .12 * dt); S.energy = Math.max(Math.min(S.energy, 1), S.energy - .02 * dt);
@@ -4644,13 +4746,149 @@ function updateRun(dt) {
   }
   /* ゴールのポール */
   const px = poleX();
-  if (!inRoom && mode === 'run' && p.x + p.w > px && p.x < px + 3 && p.y + p.h > POLE_TOP) startGoal();
+  if(!inRoom&&meadow()&&!RS.moon&&!RS.beyond&&p.x>=px+3)revealPipe();
+  if (!inRoom && mode==='run' && p.x+p.w>px && (RS.moon || (p.x<px+3 && p.y+p.h>POLE_TOP))) startGoal();
   fxUpdate(dt);
   cam = clamp(p.x - 100 + look, 0, LW * T - VW);
 }
 
 /* ====================== ゴール演出（旗ポール → 城 → 花火） ====================== */
 function bossRetreat() { return curNode.th==='boss' && !RS.revisit && !RS.boss; }
+// 1-1の高い寄り道。下から通り抜けられ、地上の当たり判定を変えない。
+const leafPath=[[80,60,38],[131,64,31],[176,68,34],[225,52,42],[267,55,38],[305,58,39]];
+function leafNote(i,x,y){
+  const a=RS.canopy;
+  if(!a||a.notes&(1<<i))return;
+  a.notes|=1<<i;beep([523,659,784][i],.34,'triangle',.13);burst(x,y,'#c7ff73',5);
+}
+function tickCanopy(p,feet){
+  const a=RS.canopy,x=p.x+p.w/2;
+  a.perch=0;
+  if(x>350)return;
+  if(p.y<12&&p.vy<0){p.y=12;p.vy=0}
+  if(p.vy<=0)return;
+  for(let i=0;i<leafPath.length;i++){
+    const [left,y,w]=leafPath[i];
+    if(x<left||x>left+w||feet>y||p.y+p.h<y)continue;
+    if(i>=3&&!a.cloud){
+      if(i!==3||!p.air2||!has('dbl'))continue;
+      a.cloud=true;burst(x,y,'#9eeaff',12);showMsg('雲の道を発見！',1200);
+    }
+    p.y=y-p.h;p.vy=0;p.onGround=true;a.perch=i+1;
+    if(i<3)leafNote(i,x,y);
+    return;
+  }
+}
+function drawCanopy(){
+  const a=RS.canopy;
+  if(!a){
+    if(meadow())for(let i=0;i<3;i++)rect(147+i*18-cam,42+6*Math.sin(t*2+i),5,3,'#92db78');
+    return;
+  }
+  leafPath.forEach(([left,y,w],i)=>{
+    const x=left-cam;
+    if(i>=3){
+      if(i>3&&!a.cloud)return;
+      alpha(a.cloud?1:.67,()=>{
+        rect(x,y,w,6,'#a0c7ff');rect(x+5,y-4,w-11,8,'#e6fcff');rect(x+13,y-7,12,5,'#fff');
+        rect(x,y,w,2,'#fff');
+      });return;
+    }
+    if(!i&&S.roots)return;
+    rect(x+5,y+5,w-11,5,'#224130');rect(x,y,w,6,'#135045');
+    rect(x+2,y+1,w-4,4,'#43ac5c');rect(x,y,w,2,a.notes&(1<<i)?'#ffec76':'#bcfb85');
+    for(let j=5;j<w-3;j+=7)rect(x+j,y+4,3,3,'#86d55a');
+    if(i===2&&wayId()>=0&&!RS.wayDone){
+      const c=ways[wayId()].color;
+      for(let j=0;j<4;j++)rect(x+12+j,y-12+j*2,9-j*2,2,c);
+    }
+  });
+}
+function meadowHint(){
+  if(RS.moon)return '右の月の旗がゴール！';
+  if(RS.beyond)return onMoonPipe()?'▼ 裏1へ　／　← 旗に戻る':'→ 土管の上で▼　／　← 旗に戻る';
+  if(RS.canopy?.perch>=4)return '雲の上を渡って右へ →';
+  if(RS.canopy?.perch===3&&has('dbl'))return '右の雲へ空中でもう一度ジャンプ！';
+  if(RS.canopy?.perch)return '葉っぱを跳んで右へ →';
+  if(RS.tree?.bounced&&P1.x<105)return '左は木の実、右は音の鳴る枝！';
+  if(!RS.tree||P1.x>90)return guiding()?'':'右の大きな旗がゴール！';
+  return '';
+}
+function revealPipe(){
+  RS.beyond=true;
+  const c=LW-4;
+  G[7][c]=G[7][c+1]=6;
+  pipes.push({c,r:7,kind:'moon'});
+  burst((c+1)*T,112,'#d8bdff',14);beep(440,.38,'triangle',.1,880);
+  showMsg('旗の向こうに土管が現れた！',1250);ui();
+}
+function onMoonPipe(){
+  const x=P1.x+P1.w/2;
+  return P1.onGround&&P1.y+P1.h===112&&x>=(LW-4)*T&&x<(LW-2)*T;
+}
+function enterMoon(){
+  // 同じ挑戦の延長。食材、ハート、技の残数は維持し、1-1の旗と報酬は二重計上しない。
+  Object.assign(RS,{moon:true,beyond:false,tree:null,canopy:null,statTrail:null,boxes:[],orbs:[],
+    deep:null,slow:0,warn:null,lift:false,visitLeft:0,shots:[],arcs:[],lilies:[6,23,39],pad:null});
+  curTh={...TH.plains,gt:'#91f5df',gb:'#38527c',bk:'#886bb7',ac:'#ffdc87'};
+  roomFloor(67);forced={};flagX=poleX();
+  for(const col of [12,29,46]){
+    G[8][col]=G[9][col]=0;
+    for(let j=-1;j<=1;j++)coinsL.push({x:(col+j)*T+8,y:86+10*Math.abs(j),got:false});
+  }
+  for(const col of [15,31,48,51,52,53])G[7][col]=2;
+  for(const col of [17,34,49]){
+    const d=EDEF.walker;
+    enemies.push({kind:'walker',x:col*T,y:128-d.h,w:d.w,h:d.h,vx:25,vy:0,alive:true,st:'walk',kick:0,onGround:true});
+  }
+  for(const col of RS.lilies){
+    for(let j=0;j<3;j++){
+      G[4][col+j+2]=7;
+      coinsL.push({x:(col+j+2)*T+8,y:54,got:false});
+    }
+  }
+  initRoute();roomStart(P1);trail=[];parts=[];RS.fade=.48;P1.star=0;
+  RS.flags=[20*T+8,37*T+8];RS.mainFlags=RS.flags.slice();
+  S.secret++;save();beep(390,.4,'triangle',.08,90);showForage();ui();
+  showMsg('裏1　'+moonName+'\n光る花に上から乗ってみよう',1900);
+}
+function tickLilies(p,feet){
+  if(p.onGround){RS.pad=null;return}
+  if(p.vy<=0||feet>110||p.y+p.h<110)return;
+  for(const col of RS.lilies)if(RS.pad!==col&&Math.abs(p.x+p.w/2-col*T)<15){
+    RS.pad=col;p.y=110-p.h;p.vy=-286;p.coyote=0;p.jumping=false;
+    burst(col*T,110,'#9efff2',12);beep(440,.22,'triangle',.12,1046);break;
+  }
+}
+function drawLilies(){
+  for(const col of RS.lilies){
+    const x=col*T-cam;
+    alpha(.19+.07*Math.sin(t*5),()=>rect(x-17,102,34,20,'#4ffde6'));
+    rect(x-2,114,4,14,'#5bc8af');rect(x-15,110,30,5,'#58e9d3');
+    rect(x-10,115,20,3,'#5b96e4');rect(x-13,110,26,2,'#fff');
+    for(let i=-1;i<2;i++)rect(x+i*8-2,106,5,4,'#c4fff2');
+    rect(x-3,107,6,5,'#ffe58b');
+  }
+}
+function drawMoonLand(){
+  ['#100e39','#17164b','#21215b','#343078','#54418e','#8856a2','#ba699a','#ee9a9d'].forEach((v,i)=>rect(0,i*16,VW,16,v));
+  for(let i=0;i<54;i++){
+    const x=((i*61-cam*.12)%270+270)%270,y=8+i*29%100;
+    rect(x,y,1,1,'#ffebce');
+    if(Math.sin(t*3+i)>.86){rect(x-1,y,3,1,'#fff');rect(x,y-1,1,3,'#fff')}
+  }
+  const mx=201-cam*.09;
+  for(let j=-18;j<=18;j++){
+    const w=Math.round(Math.sqrt(324-j*j));
+    rect(mx-w,46+j,w*2,1,j>10?'#ffd0a6':'#fff4c4');
+  }
+  for(let i=0;i<11;i++){
+    const x=((i*47-cam*.32)%350+350)%350-38,h=29+i*19%45;
+    rect(x,128-h,8,h,'#211c50');rect(x-9,126-h,26,14,'#312966');
+    rect(x-4,119-h,16,9,'#312966');rect(x-6,126-h,6,2,'#7067ae');
+    rect(x+2,141-h,2,6,'#ffbf85');
+  }
+}
 function startGoal() {
   if (bossRetreat()) {
     // 未撃破はここで帰還し、旗・残り時間・花火のボーナスを発生させない。
@@ -4668,7 +4906,10 @@ function startGoal() {
     setRunLabel('runTip','ミオ「コトン……塔からも返事が聞こえた！」');
     tapShell(true);
   }
-  beep(700, .5, 'triangle', .07, 300); showMsg(tier + '  +' + pts + '◆', 1600);
+  RS.jingle=(RS.moon?'winMoon':RS.boss?'winBoss':RS.canopy?.notes===7?'winLeaf':'win')+'/0';
+  syncMusic();
+  if(S.soundLevel===1)beep(700,.5,'triangle',.07,300);
+  showMsg(tier + '  +' + pts + '◆', 1600);
   S.coins += pts; addExp(Math.round(pts / 2));
 }
 function updateGoal(dt) {
@@ -4685,7 +4926,7 @@ function updateGoal(dt) {
   } else if (g.ph === 'enter') {
     g.cflag = Math.min(1, g.t / .9); if (g.t > .6) { g.ph = 'count'; g.t = 0; g.digit = Math.floor(g.left) % 10; }
   } else if (g.ph === 'count') {
-    const step = Math.min(g.left, 100 * dt); g.left -= step; tleft = g.left; S.coins += step * .3; if (Math.floor(g.t * 30) % 2 === 0) beep(1400, .03, 'square', .02);
+    const step = Math.min(g.left, 100 * dt); g.left -= step; tleft = g.left; S.coins += step * .3; if (S.soundLevel===1&&Math.floor(g.t * 30) % 2 === 0) beep(1400, .03, 'square', .02);
     if (g.left <= .01) { tleft = 0; g.fire = [1, 3, 6].includes(g.digit) ? g.digit : 0; g.ph = 'fire'; g.t = 0; g.fireT = .3; S.coins = Math.round(S.coins); }
   } else if (g.ph === 'fire') {
     g.fireT -= dt;
@@ -4701,7 +4942,7 @@ function clearStage() {
   const th = curTh, nd = curNode, boss = nd.th === 'boss';
   mode = 'clear';
   runResult = {
-    name:nd.nm, stage:stageNo(nd.id), revisit:RS.revisit, food:RS.harvest.filter(q=>q.got).length,
+    name:RS.moon?moonName:nd.nm, stage:RS.moon?'裏1':stageNo(nd.id), revisit:RS.revisit, food:RS.harvest.filter(q=>q.got).length,
     seconds:Math.max(0,Math.floor(RS.used || RS.tl0-tleft)), hits:RS.hurt,
     reward:'拾った食材は持ち帰ったよ。', next:'育成に戻って食卓から使えるよ。'
   };
@@ -4712,11 +4953,19 @@ function clearStage() {
     save(); cloudSave();
     return;
   }
+  if(RS.moon){
+    RS.newMoon=!S.owned.includes('moonMeadow');
+    if(RS.newMoon)S.owned.push('moonMeadow');
+    if(!hasSong(0))S.owned.push('roomMark0');
+    rememberGrowth('discoveries',0);
+    runResult.reward=RS.newMoon?'♪ 月あかりの原っぱを音楽帳に追加！':'✓ 月の旗に到着！';
+    runResult.next='';
+  }
   if(RS.revisit) {
     S.coins=Math.round(S.coins); save();
     return;
   }
-  if(guiding()){
+  if(firstTrip()&&nd.id===0&&!RS.revisit){
     S.tutorial='done';
     runResult.firstLight=true;
     if(runResult.food&&dailyDish().count<MEALS)S.appleGuide=1;
@@ -4731,9 +4980,9 @@ function clearStage() {
   S.clears++; S.coins = Math.round(S.coins);
   if (boss) { S.loop++; S.at = -1; S.vis = []; } else { S.at = nd.id; if (!S.vis.includes(nd.id)) S.vis.push(nd.id); }
   mprog('clear'); if (RS.hurt === 0) S.noHit++;
-  const got = awardItems(nd); save(); cloudSave(); beep(660, .6, 'triangle', .08, 1320);
+  const got = awardItems(nd); save(); cloudSave(); if(!RS.jingle)beep(660, .6, 'triangle', .08, 1320);
   const items=got.map(i=>i.ic+' '+i.nm).join('　');
-  runResult.reward='クリア報酬　◆ +10　'+bonusText(th,gains)+(items?'｜入手 '+items:'');
+  runResult.reward=(RS.newMoon?'♪ 裏1の曲を音楽帳へ　':'')+'クリア報酬　◆ +10　'+bonusText(th,gains)+(items?'｜入手 '+items:'');
   runResult.next=unlockedHelp?'リントが仲間になった！':boss?'':
     nd.nx.length>1?'次は分かれ道。マップで行き先を選ぼう。':nd.nx.length?'次は '+MAP[nd.nx[0]].nm+'。':'';
   if(blueFlower)runResult.next+=' 原っぱに水色の花！ 木の実が8ビットに。';
@@ -4743,7 +4992,7 @@ function presentRunResult() {
   if (!runResult || !$('runResult').hidden) return;
   const result=runResult;
   $('msg').className='';
-  $('resultMeta').textContent=result.retryNode?'帰還　／　'+keeper().name+'未撃破':result.revisit?'探索完了':result.stage+'　クリア';
+  $('resultMeta').textContent=RS.moon?'裏1　クリア':result.retryNode?'帰還　／　'+keeper().name+'未撃破':result.revisit?'探索完了':result.stage+'　クリア';
   $('resultName').textContent=result.name;
   $('towerStory').open=false;
   $('towerStory').hidden=!result.tower;
@@ -4752,10 +5001,12 @@ function presentRunResult() {
     $('towerFace').src=FRIENDS[result.keeper][1].toDataURL();
     $('towerText').textContent=result.tower;
   }
-  $('resultFacts').replaceChildren(...[['食材',result.food+' / 3'],['時間',result.seconds+' 秒'],['被ダメージ',result.hits+' 回']].map(([label,value])=>{
+  const foods=RS.harvest.filter(q=>q.got).map(q=>q.id);
+  const meal=[...new Set(foods)].map(id=>foodName(id)+' ×'+foods.filter(i=>i===id).length).join('　');
+  $('resultFacts').replaceChildren(...[['食材',result.food+' 個'],['時間',result.seconds+' 秒'],['被ダメージ',result.hits+' 回']].map(([label,value])=>{
     const cell=el('div',null,label); cell.append(el('strong',null,value)); return cell;
   }));
-  $('resultReward').textContent=result.reward;
+  $('resultReward').textContent=(meal?'✓ '+meal+' → 食卓へ　':'')+result.reward;
   result.toTable=!!(result.firstLight&&result.food&&dailyDish().count<MEALS);
   $('resultActions').classList.toggle('apple',result.toTable);
   $('resultHome').textContent=result.toTable?'リンゴを食卓へ':'育成に戻る';
@@ -4821,11 +5072,17 @@ function drawParts(dt, off) {
   }
 }
 const Q_BMP = ['.###.', '#...#', '....#', '..##.', '..#..', '.....', '..#..'];
+// 攻撃の属性と能力のかけらは、色が見えにくくても輪郭で区別できる。
+const pickupArt={
+  orbS:mkSpr(['..ooo...','.orwro..','.orrrro.','orwrrrro','orrrrrro','.orrroo.','..orro..','..oooo..'],{r:'#ff785c'}),
+  orbV:mkSpr(['.....ooo','...ogwgo','.oogwgo.','ogwggoo.','.ogwgo..','..ogo...','..oo....','.o......'],{g:'#70ffaf'}),
+  orbI:mkSpr(['..oooo..','.ovwwvo.','ovwvvwvo','owvvvvwo','ovvvvwvo','.ovvvo..','..owo...','..ooo...'],{v:'#c28aff'}),
+  meat:mkSpr(['.oooo...','orwwro..','orrrro..','orrrro..','.oooro..','....owo.','.....oww','......ww'],{r:'#ff915d'}),
+  star:mkSpr(['...yy...','...yy...','yyyyyyyy','.yoyyoy.','..yyyy..','.yyyyyy.','.yy..yy.','y......y'],{y:'#ffe34c'})
+};
 function drawItem(it, cam) {
   const x = Math.round(it.x - cam), y = Math.round(it.y); if (it.life < 3 && Math.floor(t * 10) % 2) return;
-  if (it.type[0] === 'o') { const col = { S: '#ff5a4a', V: '#5aff7a', I: '#b07aff' }[it.type[3]]; rect(x + 3, y, 2, 8, col); rect(x, y + 3, 8, 2, col); rect(x + 1, y + 1, 6, 6, col); rect(x + 3, y + 2, 2, 2, '#fff'); rect(x + 1, y + 1, 1, 1, '#fff'); }
-  else if (it.type === 'meat') { rect(x + 1, y + 1, 6, 5, '#c8683a'); rect(x + 2, y + 2, 3, 2, '#ffb07a'); rect(x + 5, y + 5, 3, 2, '#fff'); rect(x + 7, y + 6, 1, 2, '#fff'); }
-  else { const c = Math.floor(t * 12) % 2 ? '#ffe14d' : '#fff'; rect(x + 3, y, 2, 8, c); rect(x, y + 3, 8, 2, c); rect(x + 1, y + 1, 6, 6, c); }
+  drawImg(pickupArt[it.type]||pickupArt.star,x,y,1);
 }
 function drawBossCue(e,x){
   const a=e.attack,d=a.dir,c=x+e.w/2,y=e.y+5;
@@ -4928,7 +5185,7 @@ function drawRun(dt) {
   for (let i = 0; i < 18; i++) { const x = (((i * 53) % 256 - cam * .15) % 256 + 256) % 256, y = (i * 31 + t * (8 + i % 5 * 4)) % 128; alpha(.4, () => rect(x, y, 1, 2, th.ac)); }
   if (!inRoom) for (let i = 0; i < 8; i++) { const w = 18 + (i * 7) % 16, h = 30 + (i * 37) % 46, x = ((i * 70 - cam * .35) % 560 + 560) % 560 - 40; rect(x, 128 - h, w, h, th.far); alpha(.5, () => { rect(x + 3, 128 - h + 6, 2, 2, th.ac); rect(x + w - 6, 128 - h + 14, 2, 2, th.ac); }); }
   digitalBG(th);
-  if(!inRoom&&curNode.id===0&&cam<148)drawMeadowTree();
+  if(!inRoom&&curNode.id===0&&!RS.moon&&cam<349){drawMeadowTree();drawCanopy()}
   const c0 = Math.floor(cam / T), c1 = c0 + 17, hz = { volcano: '#ff5a1a', boss: '#ff5a1a', ocean: '#2a86c9' }[curNode.th] || '#4a2aa8';
   if (!inRoom) for (let c = c0; c <= c1; c++) if (c < LW && !G[GROUND][c]) { const x = c * T - cam, wv = Math.round(Math.sin(t * 4 + c) * 1.5); rect(x, GROUND*T+12+wv,T,40,'#080925');
     for(let j=0;j<3;j++){
@@ -4984,7 +5241,7 @@ function drawRun(dt) {
     } else { rect(x, y, T, T, th.bk); rect(x, y, T, 1, th.ac); rect(x, y + T - 1, T, 1, th.ac); rect(x, y, 1, T, th.ac); rect(x + T - 1, y, 1, T, th.ac); alpha(.6, () => { rect(x + 5, y + 5, 6, 6, th.ac); }); rect(x + 7, y + 7, 2, 2, th.bk); }
   }
   for (const pp of pipes) { const bx = pp.c * T - cam + 16, by = pp.r * T - 8 - Math.abs(Math.sin(t * 4)) * 3; if (bx > -20 && bx < VW + 20) { rect(bx - 3, by, 6, 2, '#fff'); rect(bx - 2, by + 2, 4, 2, '#fff'); rect(bx - 1, by + 4, 2, 2, '#fff'); } }
-  if (!inRoom) { drawRoute(); drawGoal(); drawWayGate(); }
+  if (!inRoom) { drawRoute(); drawGoal(); drawWayGate(); if(RS.moon)drawLilies(); }
   for (const k of coinsL) { if (k.got) continue; const w = Math.abs(Math.sin(t * 6 + k.x)) * 5 + 1, x = k.x - cam; if (x < -10 || x > VW + 10) continue; rect(x - w / 2, k.y - 5, w, 10, RS.goldRun?'#ffce37':'#5cf2ff'); rect(x - w / 2, k.y - 5, w, 2, '#fff'); }
   for (const e of enemies) if (e.alive) drawEnemy(e, cam);
   drawStarRush();
@@ -5014,6 +5271,7 @@ function drawRun(dt) {
   if (RS.fade>0) alpha(RS.fade/.32,()=>rect(0,0,VW,VH,"#06061c"));
 }
 function digitalBG(th) {
+  if(RS.moon){drawMoonLand();return}
   if(RS.goldRun&&inRoom){
     for(let i=0;i<8;i++)rect(0,i*16,VW,16,['#301832','#52223b','#753040','#99452a','#af5f25','#ce7e2a','#e69f39','#ffcf52'][i]);
     for(let i=0;i<32;i++){
@@ -5117,6 +5375,11 @@ function drawGoal() {
     rect(px-2,y,7,7,on?'#ffcb36':'#748397');
     if(on){rect(px,y+1,3,5,'#fffbd8');rect(px-7,y+2,2,2,'#fffbd8');rect(px+9,y+2,2,2,'#fffbd8')}
   }
+  if(meadow()&&!RS.moon&&!g&&px>-20&&px<VW+60){
+    const x=(LW-11)*T-cam;
+    rect(x,64,16,3,'#ffdb72');rect(x+4,62,8,2,'#fff9bd');
+  }
+  if(RS.beyond&&!g)return;
   /* お城 */
   const cx = castleX() - cam; if (cx < -60 || cx > VW + 60) return;
   rect(cx, 88, 48, 40, th.bk); rect(cx, 88, 48, 2, th.ac); rect(cx, 88, 2, 40, th.ac); rect(cx + 46, 88, 2, 40, th.ac);
