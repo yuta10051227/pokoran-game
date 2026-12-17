@@ -616,7 +616,7 @@ const SAVE_MANUAL = KEY+'.manual';
 const newGrowth = () => ({home:0,adventure:0,homeDay:'',adventureDay:'',meals:[],worlds:[],discoveries:[]});
 const GROWTH_MEMORIES = ['meals','worlds','discoveries'];
 const mkDef = () => ({ adultOrigin:0, trailTaste:0, soundLevel: 2, homeSong: 0, coins: 10, exp: 0, form: 0, str: 1, spd: 1, int: 1, hunger: 80, energy: 80, joy: 70, care: 70, clears: 0, loop: 0, at: -1, vis: [], dex: [0], sleeping: false, t: 0,
-  ver: 5, tutorial:'new', appleGuide:0, family:0, paint:{}, pantry:{}, found:[], recipes:[], trails:[], table:{}, supplies: {}, owned: [], outfit: [], retry: null, day0: '', lastDay: '', streak: 0, stamps: [], dexp: 0, mis: { d: '', p: {}, done: {}, all: false }, inv: {}, ach: [], kills: 0, noHit: 0, secret: 0, bossWin: 0, ultDay: 0, growth: newGrowth(), pendingEvo: null, saveGeneration: 0, restoredAt:0, generationId:'', generationBossStart:0, ancestors:[] });
+  ver: 5, tutorial:'new', appleGuide:0, blooms:0, roots:0, treeLoot:0, family:0, paint:{}, pantry:{}, found:[], recipes:[], trails:[], table:{}, supplies: {}, owned: [], outfit: [], retry: null, day0: '', lastDay: '', streak: 0, stamps: [], dexp: 0, mis: { d: '', p: {}, done: {}, all: false }, inv: {}, ach: [], kills: 0, noHit: 0, secret: 0, bossWin: 0, ultDay: 0, growth: newGrowth(), pendingEvo: null, saveGeneration: 0, restoredAt:0, generationId:'', generationBossStart:0, ancestors:[] });
 const isRecord = value => !!value && typeof value==='object' && !Array.isArray(value);
 function saveDate(value) {
   if (typeof value!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
@@ -663,6 +663,9 @@ function decodeSave(raw) {
   state.found=list('found',v=>isIndex(v,18));
   for (const key of ['owned','outfit','ach']) state[key]=list(key,v=>typeof v==='string' && v.length<=40);
   state.stamps=list('stamps',saveDate);
+  state.blooms=flowerMask(data.blooms);
+  state.roots=flowerMask(data.roots);
+  state.treeLoot=isIndex(data.treeLoot,4)?data.treeLoot:0;
   state.appleGuide=isIndex(data.appleGuide,4)?data.appleGuide:0;
   state.family=isIndex(data.family,5)?data.family:0;
   state.at=isIndex(data.at,MAP.length)?data.at:-1;
@@ -751,6 +754,9 @@ function mergeSave(a, b) {
   // 世代の違う記録は、現役の育成・所持データを引き継いだ側でそろえる。
   const sameGeneration=(a.generationId||'')===(b.generationId||'') && r.ancestors.length===(b.ancestors?.length||0);
   if (!sameGeneration) return r;
+  r.blooms=flowerMask(a.blooms)|flowerMask(b.blooms);
+  r.roots=flowerMask(a.roots)|flowerMask(b.roots);
+  r.treeLoot=(a.treeLoot|b.treeLoot)&3;
   r.appleGuide=Math.max(...[a,b].map(x=>isIndex(x.appleGuide,4)?x.appleGuide:0));
   const guides=[a.tutorial,b.tutorial];
   r.tutorial=guides.includes('done')?'done':guides.includes('skipped')?'skipped':'new';
@@ -1337,7 +1343,7 @@ function passOnGeneration() {
     str:S.str,spd:S.spd,int:S.int,exp:S.exp,date:todayStr(),outfit:[...S.outfit]
   };
   const next={
-    ...S,ancestors:[...S.ancestors,ancestor],
+    ...S,roots:S.roots|S.blooms,blooms:0,treeLoot:0,ancestors:[...S.ancestors,ancestor],
     generationId:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12),
     generationBossStart:S.bossWin,
     form:fresh.form,exp:fresh.exp,str:fresh.str,spd:fresh.spd,int:fresh.int,
@@ -1606,6 +1612,8 @@ function openPlaza(){
   const generation=S.ancestors.length+1;
   growthPanel('相棒の広場　／　第'+generation+'代',box=>{
     box.id='plazaView';
+    box.append(el('div','backup-info','原っぱの木　今の花　'+flowerNames(S.blooms)+' ／ 先代まで　'+flowerNames(S.roots)),
+      el('div','note','ご飯で桃色の花が咲き、左の枝が伸びるよ。遊ぶと黄色で花が大きく、原っぱ以外の本編クリアで水色になり木の実が5→8ビットに。花を継ぐと右にも枝が伸びるよ。木の実は各枝で1世代に1回。'));
     const final=F().lv===4||F().sp, win=S.bossWin>S.generationBossStart;
     const info=el('div','backup-info');
     info.append(el('div',null,(final?'✓':'◇')+' 完全体か特別進化　'+(win?'✓':'◇')+' 今の代でボスを倒す'));
@@ -1634,7 +1642,7 @@ function openPlaza(){
 function confirmEgg(){
   growthPanel('第'+(S.ancestors.length+2)+'代を迎える？',box=>{
     box.id='eggView';
-    const note=el('div','backup-info',familyName(S.form)+'は広場に残り、次の子の冒険を手伝うよ。操作する相棒は新しいタマゴに交代するよ。');
+    const note=el('div','backup-info',familyName(S.form)+'は広場に残り、次の子の冒険を手伝うよ。原っぱの木と花も引き継ぐよ。操作する相棒は新しいタマゴに交代するよ。');
     box.append(note,el('div','mrow','経験値と能力は最初から。マップの続き、図鑑、持ち物、ビット、今日の食事・成長の枠は引き継ぐよ。直前の記録は「セーブ」から戻せるよ。'));
     const actions=el('div','switches'),back=el('button','act','今の子と続ける'),accept=el('button','act chosen','交代する');
     back.onclick=()=>openPlaza();
@@ -2734,6 +2742,7 @@ function serve(id) {
   for(const k of m.need) S.pantry[k]--;
   if(id>=27&&F().lv<=2) S.trailTaste=id-26;
   if(id>=18&&id<27&&!S.recipes.includes(id%9)) S.recipes.push(id%9);
+  const flower=growTree(1);
   day.count++; if(m.wanted) day.done=true;
   if(id<27)markGrowth('home');
   if (id>=0&&id<27) rememberGrowth('meals',id%MAP.length);
@@ -2743,6 +2752,7 @@ function serve(id) {
   if(apple){S.appleGuide=2;homecoming=t+1.8}
   eating={id,until:t+1.8};
   $('ppBack').click(); save(); beep(530,.2,'triangle',.07,980);
+  if(flower&&id<27)return showMsg((apple?'シャリッ！ ':'')+'原っぱに桃色の花！「食材探し」で見に行こう',2400);
   if(apple){
     const gained=Math.round(S.joy-joyBefore);
     beep(790,.14,'triangle',.05,1080,.13);
@@ -2811,7 +2821,7 @@ function kitchen(page=0) {
       box.append(el('div','note','金色の食材はジャンプで探そう。「進む」は本編。「再訪」ではお助けを消費せず進み具合も変わらないよ。'));
       for(const n of MAP) {
         const i=n.id, open=reachable(i), known=k=>S.found.includes(k)?foodName(k)+' ×'+stock(k):'？？？';
-        line(i,(i===wish?'★ ':'')+n.nm+(S.owned.includes('night'+i)?'　星座 ✓':''),known(i)+' / '+known(i+9)+'\n'+(open?'金色の場所　'+rareHint(i):'先のワールドで発見'),
+        line(i,(i===wish?'★ ':'')+n.nm+(S.owned.includes('night'+i)?'　星座 ✓':''),known(i)+' / '+known(i+9)+'\n'+(i===0&&treeMask()?'木の花　'+flowerNames(treeMask())+'　花を踏んで上へ\n':'')+(open?'金色の場所　'+rareHint(i):'先のワールドで発見'),
           open?(choices().includes(i)?'進む':'再訪'):'未開放',!open||!S.form||S.sleeping||S.energy<=0,()=>{
             $('ppBack').click(); startRun(n,!choices().includes(i));
           });
@@ -3285,8 +3295,8 @@ $('aPlay').onclick = () => {
     if (S.energy < 8) return showMsg('疲れてて 遊べないよ');
     if(S.appleGuide===2)closeAppleGuide();
     S.joy = clamp(S.joy + 15, 0, 100); S.energy = clamp(S.energy - 5, 0, 100); addExp(1); const gain=increaseStat('int',1.5);
-    markGrowth('home'); save();
-    beep(600, .1, 'square', .05, 900); showMsg('トレーニング完了。賢さ'+(gain?' +'+Math.round(gain*100)/100:'は上限だよ'));
+    markGrowth('home'); const flower=growTree(2); save();
+    beep(600, .1, 'square', .05, 900); showMsg(flower?'原っぱに黄色い花！ 花が大きくなったよ':'トレーニング完了。賢さ'+(gain?' +'+Math.round(gain*100)/100:'は上限だよ'));
   }
   ui();
 };
@@ -3488,6 +3498,102 @@ const LINT_SPR = mkSpr([
   '....o.....',
 ], {a:'#66e9c6',h:'#e3ffe8',b:'#2e8d94'});
 // 本道から跳び上がって使う片方向の足場。高さの差は1タイル。
+// 原っぱの木。食卓・遊び・冒険を各1ビットで残す。世代を重ねても足場の範囲は固定。
+function flowerMask(n){return isIndex(n,8)?n:0}
+function flowerNames(mask){return ['桃','黄','水色'].filter((_,i)=>mask&(1<<i)).join('・')||'まだなし'}
+function treeMask(){return S.roots|S.blooms}
+function growTree(bit){
+  const fresh=!(treeMask()&bit);
+  S.blooms|=bit;
+  return fresh;
+}
+function meadowTree(){
+  const mask=treeMask();
+  if(!mask)return null;
+  const branches=[{x:mask&1?5:13,end:44,y:58,bit:1}];
+  if(S.roots)branches.push({x:83,end:118,y:58,bit:2});
+  return {mask,branches,radius:mask&2?16:12,bounced:false};
+}
+function tickMeadowTree(p,feet){
+  const tree=RS.tree,x=p.x+p.w/2;
+  if(p.onGround&&p.y+p.h===GROUND*T)tree.bounced=false;
+  if(p.vy<=0||x>122)return;
+  const crosses=y=>feet<=y&&p.y+p.h>=y;
+  for(const b of tree.branches){
+    if(x<b.x||x>b.end||!crosses(b.y))continue;
+    p.y=b.y-p.h;p.vy=0;p.onGround=true;
+    tree.bounced=false;
+    if(!(S.treeLoot&b.bit)){
+      S.treeLoot|=b.bit;
+      const amount=tree.mask&4?8:5;
+      S.coins+=amount;save();
+      burst(x,b.y-7,'#fff26a',10);beep(690,.22,'triangle',.07,1380);
+      showMsg((b.bit===2?'先代が残した枝！':'木の実を発見！')+' ビット +'+amount,1600);
+    }
+    return;
+  }
+  if(!tree.bounced&&Math.abs(x-62)<=tree.radius&&crosses(110)){
+    p.y=110-p.h;p.vy=-288;p.onGround=false;p.jumping=false;p.coyote=0;
+    tree.bounced=true;burst(62,110,'#ffec8b',8);beep(410,.23,'triangle',.06,1120);
+  }
+}
+function drawMeadowTree(){
+  const tree=RS.tree;
+  ctx.save();ctx.translate(-Math.round(cam),0);
+  const leaf=(x,y,w)=>{
+    rect(x+3,y-3,w-6,12,'#163754');rect(x,y,w,7,'#163754');
+    rect(x+2,y,w-4,5,'#248661');rect(x+4,y-2,w-8,4,'#54cc79');
+    rect(x+6,y-2,4,2,'#c5ff8a');
+  };
+  if(!tree){
+    rect(61,118,3,10,'#69da75');leaf(48,116,15);leaf(62,112,16);
+    ctx.restore();return;
+  }
+  const colors=['#ff86b7','#ffdb4d','#6ceaff'];
+  const bloom=(x,y,c)=>{
+    rect(x-2,y-5,5,11,c);rect(x-5,y-2,11,5,c);
+    rect(x-2,y-2,5,5,'#fffbcb');rect(x-1,y-1,3,3,'#ef872b');
+  };
+  // 枝の上面だけを明るく縁取り、背景の葉と着地できる場所を区別する。
+  const crown=(x,y,w)=>{
+    rect(x+5,y-4,w-10,21,'#113855');rect(x,y,w,13,'#113855');
+    rect(x+2,y,w-4,11,'#116450');rect(x+6,y-3,w-12,12,'#208262');
+    rect(x+8,y-3,w-16,4,'#41ae67');rect(x+6,y+2,5,3,'#41ae67');
+    rect(x+w-10,y+5,4,3,'#249b70');
+  };
+  if(S.roots){crown(72,54,43);crown(56,41,41);crown(48,52,32)}
+  crown(8,52,38);crown(31,49,39);crown(21,tree.mask&4?32:38,36);
+  for(let i=0;i<3;i++)if(tree.mask&(1<<i)){
+    bloom(13+22*i,41-i%2*10,colors[i]);
+    if(S.roots&(1<<i))bloom(66+13*i,47-i%2*8,colors[i]);
+  }
+  const trunk=S.roots?12:8;
+  rect(43,62,trunk+4,66,'#382646');rect(45,63,trunk,65,'#975045');
+  rect(46,75,3,49,'#de884b');rect(39,124,trunk+13,4,'#67323b');
+  for(let i=0;i<3;i++)if(tree.mask&(1<<i)){
+    leaf(23+i*10,82-i*7,26);bloom(32+i*11,82-i*7,colors[i]);
+    if(S.roots&(1<<i))bloom(74+i*12,70+i%2*7,colors[i]);
+  }
+  for(const b of tree.branches){
+    const left=Math.min(44,b.x),right=Math.max(54,b.end);
+    rect(left,b.y+4,right-left,8,'#40233b');rect(left+2,b.y+5,right-left-4,4,'#bc6746');
+    leaf(b.x,b.y+3,b.end-b.x);
+    rect(b.x+2,b.y,b.end-b.x-4,2,'#ceff91');
+    if(!(S.treeLoot&b.bit)){
+      const x=Math.floor((b.x+b.end)/2),y=46+Math.round(Math.sin(t*4)*2);
+      rect(x-4,y-3,9,8,'#ed5b36');rect(x-3,y-4,7,8,'#ffbe38');
+      rect(x-2,y-3,2,3,'#fffccb');rect(x,y-7,5,3,'#84ed76');
+      if(Math.sin(t*5)>0){rect(x+6,y-4,5,1,'#fff59b');rect(x+8,y-6,1,5,'#fff59b')}
+    }
+  }
+  const r=tree.radius,c=colors[tree.mask&1?0:tree.mask&2?1:2];
+  rect(61,114,3,14,'#56bc55');rect(62-r,110,r*2,5,c);
+  rect(65-r,115,r*2-6,3,c);rect(64-r,110,r*2-4,2,'#fff9dd');
+  rect(57,108,10,5,'#ffbd2e');rect(59,108,6,2,'#fff6ad');
+  const y=101+Math.round(Math.sin(t*5)*2);
+  for(let i=0;i<3;i++)rect(61-i*2,y+i*2,2+i*4,2,'#fff6aa');
+  ctx.restore();
+}
 const LINT_STEPS = [
   {x:82,width:30,y:112},
   {x:106,width:30,y:96},
@@ -3661,6 +3767,7 @@ function startRun(node,revisit=false,lintReplay=false) {
   cam = 0; parts = []; keys.l = keys.r = keys.j = keys.d = 0; goal = null;
   RS = { hurt: 0, kills: 0, star: false, boss: false, used: 0, lim: LW * T / 42, tl0: tleft }; resetFx();
   RS.revisit=revisit;
+  if(node.id===0&&!guiding())RS.tree=meadowTree();
   RS.beats=finishPlan(node);
   RS.finale=LW-(node.th==='boss'?38:18)-RS.beats.length*8;
   RS.helper = !revisit && S.loop >= 1 && S.bossWin > 0 ? {ready: true} : null;
@@ -3679,7 +3786,7 @@ function startRun(node,revisit=false,lintReplay=false) {
   }
   mode = 'run'; document.body.classList.remove('mapping'); document.body.classList.add('running'); $('msg').className = '';
   ui();
-  const openingTip = lintReplayAllowed ? 'リントについていこう' : RS.helper ? 'リントが合流！ この面で一度守ってくれる' : '？を下から叩こう';
+  const openingTip = RS.tree&&!RS.lintDetour ? (S.roots?'先代の花で右の枝へ！':'花を踏んで左の枝へ！') : lintReplayAllowed ? 'リントについていこう' : RS.helper ? 'リントが合流！ この面で一度守ってくれる' : '？を下から叩こう';
   if(node.th==='boss'){
     tapShell(true);
     showMsg(stageNo(node.id)+'　'+(revisit?node.nm:keeper().name),950);
@@ -3975,7 +4082,9 @@ function skillUI() {
     host&&host.attack.phase==='warn'?host.attack.move.hint+'！':
     host&&P1.x>host.maxX+45?'← ボスは左！':
     inArena?(host.guard?'赤い印はあと'+host.guard+'回踏もう！':keeper().name+'　残り '+host.hp):'';
-  setRunLabel('runTip',atWayGate()?'▼ '+ways[wayId()].name+'　／　→ 本編':hint?hint[1]:towerTip||finishHint||tip);
+  const treeHint=!inRoom&&RS.tree&&P1.x<83&&!RS.lintDetour?
+    (RS.tree.bounced?(S.roots?'← 左右の枝に着地しよう →':'← 左の枝に着地しよう'):'花に上から乗ると大ジャンプ！'):'';
+  setRunLabel('runTip',atWayGate()?'▼ '+ways[wayId()].name+'　／　→ 本編':hint?hint[1]:treeHint||towerTip||finishHint||tip);
   const label=kind ? kind+(boosted()?'＋':'')+' ×'+RS.ammo : '技';
   const sub=!kind?(orbs?'オーブ':'なし'):cooling?RS.cool.toFixed(1)+'秒':RS.borrow>0?Math.ceil(RS.borrow)+'秒':'技';
   setRunLabel('bSkill',label+'\n'+sub);
@@ -4425,6 +4534,7 @@ function updateRun(dt) {
   p.vx += (target - p.vx) * Math.min(1, dt * control); if (target) p.face = target > 0 ? 1 : -1;
   p.vy = Math.min(p.vy + 600 * dt, 320); if (has('glide') && keys.j && !p.onGround && p.vy > 45) p.vy = 45;
   const prevY=p.y; moveX(p, p.vx * dt); moveY(p, p.vy * dt);
+  if(RS.tree&&!inRoom)tickMeadowTree(p,prevY+p.h);
   if (p.onGround) { p.coyote = .1; p.air2 = false; } else p.coyote -= dt;
   p.inv -= dt; if (p.star > 0) p.star -= dt; if(!RS.way)tleft = Math.max(0, tleft - dt);
   S.hunger = Math.max(0, S.hunger - .12 * dt); S.energy = Math.max(Math.min(S.energy, 1), S.energy - .02 * dt);
@@ -4611,6 +4721,7 @@ function clearStage() {
     runResult.firstLight=true;
     if(runResult.food&&dailyDish().count<MEALS)S.appleGuide=1;
   }
+  const blueFlower=nd.id!==0&&growTree(4);
   markGrowth('adventure');
   rememberGrowth('worlds',nd.id);
   const unlockedHelp=boss && RS.boss && S.loop===0;
@@ -4625,6 +4736,7 @@ function clearStage() {
   runResult.reward='クリア報酬　◆ +10　'+bonusText(th,gains)+(items?'｜入手 '+items:'');
   runResult.next=unlockedHelp?'リントが仲間になった！':boss?'':
     nd.nx.length>1?'次は分かれ道。マップで行き先を選ぼう。':nd.nx.length?'次は '+MAP[nd.nx[0]].nm+'。':'';
+  if(blueFlower)runResult.next+=' 原っぱに水色の花！ 木の実が8ビットに。';
   if(boss&&hasNewEgg())runResult.next+=' 広場で次のタマゴを迎えられるよ。';
 }
 function presentRunResult() {
@@ -4816,6 +4928,7 @@ function drawRun(dt) {
   for (let i = 0; i < 18; i++) { const x = (((i * 53) % 256 - cam * .15) % 256 + 256) % 256, y = (i * 31 + t * (8 + i % 5 * 4)) % 128; alpha(.4, () => rect(x, y, 1, 2, th.ac)); }
   if (!inRoom) for (let i = 0; i < 8; i++) { const w = 18 + (i * 7) % 16, h = 30 + (i * 37) % 46, x = ((i * 70 - cam * .35) % 560 + 560) % 560 - 40; rect(x, 128 - h, w, h, th.far); alpha(.5, () => { rect(x + 3, 128 - h + 6, 2, 2, th.ac); rect(x + w - 6, 128 - h + 14, 2, 2, th.ac); }); }
   digitalBG(th);
+  if(!inRoom&&curNode.id===0&&cam<148)drawMeadowTree();
   const c0 = Math.floor(cam / T), c1 = c0 + 17, hz = { volcano: '#ff5a1a', boss: '#ff5a1a', ocean: '#2a86c9' }[curNode.th] || '#4a2aa8';
   if (!inRoom) for (let c = c0; c <= c1; c++) if (c < LW && !G[GROUND][c]) { const x = c * T - cam, wv = Math.round(Math.sin(t * 4 + c) * 1.5); rect(x, GROUND*T+12+wv,T,40,'#080925');
     for(let j=0;j<3;j++){
